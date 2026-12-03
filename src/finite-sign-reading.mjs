@@ -5,7 +5,7 @@ import { settleCells } from '@red-cup-engineering/signcraft/settle';
 import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four';
 import { readRoleReferents } from './context-assay.mjs';
 import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo, compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo, compilePtgaeProgressiveFiniteSvo } from './compile-finite-svo.mjs';
-import { compilePtgaeCoordinatedFiniteSvo } from './coordinated-finite-svo.mjs';
+import { compilePtgaeCoordinatedFiniteSvo, compilePtgaeDisjunctiveFiniteSvo } from './coordinated-finite-svo.mjs';
 import { compilePtgaeReportedFiniteSvo, compilePtgaeReportedCoordinatedFiniteSvo } from './reported-finite-svo.mjs';
 
 export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
@@ -14,6 +14,7 @@ export const PRESENT_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.present-perfec
 export const PAST_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.past-perfect-finite-svo-sign.v1';
 export const PROGRESSIVE_FINITE_SIGN_READING_PROFILE = 'ptgae.progressive-finite-svo-sign.v1';
 export const REPORTED_COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-coordinated-finite-svo-sign.v1';
+export const DISJUNCTIVE_FINITE_SIGN_READING_PROFILE = 'ptgae.disjunctive-finite-svo-sign.v1';
 export const COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.coordinated-finite-svo-sign.v1';
 export const REPORTED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-finite-svo-sign.v1';
 
@@ -66,10 +67,19 @@ function projectSimpleClause({ reading, binding, bindingSource }, compile, profi
 
 /** Preserve two original occurrences even when they concern the same SignCell. */
 export function projectPtgaeCoordinatedFiniteSignReading({ reading, bindings, bindingSource }) {
-  const grammar = compilePtgaeCoordinatedFiniteSvo(reading);
-  const output = { kind: COORDINATED_FINITE_SIGN_READING_PROFILE, grammar, candidates: [], executableEffects: [] };
+  return projectCompoundClauses({ reading, bindings, bindingSource }, compilePtgaeCoordinatedFiniteSvo, COORDINATED_FINITE_SIGN_READING_PROFILE);
+}
+
+/** Project the two alternatives without selecting either or asserting their disjunction. */
+export function projectPtgaeDisjunctiveFiniteSignReading({ reading, bindings, bindingSource }) {
+  return projectCompoundClauses({ reading, bindings, bindingSource }, compilePtgaeDisjunctiveFiniteSvo, DISJUNCTIVE_FINITE_SIGN_READING_PROFILE);
+}
+
+function projectCompoundClauses({ reading, bindings, bindingSource }, compile, profile) {
+  const grammar = compile(reading);
+  const output = { kind: profile, grammar, candidates: [], executableEffects: [] };
   if (grammar.status !== 'admitted') return { ...output, status: 'grammar-withheld' };
-  const candidates = projectCoordinatedClauses(grammar.readings[0], grammar.sourceBindings, bindings, bindingSource);
+  const candidates = projectClausePair(grammar.readings[0], grammar.sourceBindings, bindings, bindingSource);
   return { ...output, status: 'candidate', candidates };
 }
 
@@ -80,15 +90,15 @@ export function projectPtgaeReportedCoordinatedFiniteSignReading({ reading, bind
     kind: REPORTED_COORDINATED_FINITE_SIGN_READING_PROFILE, grammar, quotedPropositions: [], executableEffects: [],
   };
   if (grammar.status !== 'admitted') return { ...output, status: 'grammar-withheld' };
-  const quotedPropositions = projectCoordinatedClauses(
+  const quotedPropositions = projectClausePair(
     grammar.readings[0].quote, grammar.sourceBindings.embedded, bindings, bindingSource,
   );
   return { ...output, status: 'candidate', quotedPropositions };
 }
 
-function projectCoordinatedClauses(ast, sourceBindings, bindings, bindingSource) {
-  const pair = readSourceArray(bindings, 'coordinated role bindings', 2);
-  if (pair.length !== 2) throw new RangeError('Coordination requires exactly two sets of role bindings');
+function projectClausePair(ast, sourceBindings, bindings, bindingSource) {
+  const pair = readSourceArray(bindings, 'compound role bindings', 2);
+  if (pair.length !== 2) throw new RangeError('A compound reading requires exactly two sets of role bindings');
   return ['left', 'right'].map((side, index) => ({
     side, ...projectBoundClause(ast[side], sourceBindings[side], pair[index], bindingSource),
   }));

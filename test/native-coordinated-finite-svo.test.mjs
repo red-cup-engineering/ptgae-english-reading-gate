@@ -3,10 +3,12 @@ import test from 'node:test';
 import manifest from '@lenticule-science/english-language-algebra/package.json' with { type: 'json' };
 import { knowledgeBottom, knowledgeTop } from '@red-cup-engineering/metrologic/four';
 import { address, cell, knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
-import { compilePtgaeCoordinatedFiniteSvo as compile, realizePtgaeCoordinatedFiniteSvo as realize } from '@red-cup-engineering/ptgae-english-reading-gate/coordinated-finite-svo';
+import { compilePtgaeCoordinatedFiniteSvo as compile, realizePtgaeCoordinatedFiniteSvo as realize,
+  compilePtgaeDisjunctiveFiniteSvo as compileDisjunction, realizePtgaeDisjunctiveFiniteSvo as realizeDisjunction } from '@red-cup-engineering/ptgae-english-reading-gate/coordinated-finite-svo';
 import { rule } from '@red-cup-engineering/signchain/rules';
 import { settlementAdmits } from '@red-cup-engineering/signcraft/settle';
-import { projectPtgaeCoordinatedFiniteSignReading as project, settlePtgaeCoordinatedFiniteSignReading as settle } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
+import { projectPtgaeCoordinatedFiniteSignReading as project, settlePtgaeCoordinatedFiniteSignReading as settle,
+  projectPtgaeDisjunctiveFiniteSignReading as projectDisjunction } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
 
 const englishBundle = {
   package: manifest.name, version: manifest.version, sourceCommit: process.env.PTGAE_ENGLISH_SOURCE_COMMIT,
@@ -194,4 +196,72 @@ test('a native rule can connect distinct conjunct coordinates only with an indep
   const wrongSource = { ...source.reading, expectedSourceSha256: '0'.repeat(64) };
   const invalid = settle({ ...source, reading: wrongSource, rules: [bridge], verifyAuthority: assert.fail });
   assert.deepEqual([invalid.status, invalid.observations, invalid.settlement], ['grammar-withheld', [], null]);
+});
+
+
+test('disjunctive finite clauses round-trip through a distinct operator and AST', () => {
+  const reading = {
+    sourceText: 'Mary was not writing the record or the teacher has written the record.',
+    sourceRevision: 'fixture:disjunctive-source',
+    englishBundle,
+  };
+  const result = compileDisjunction(reading);
+  assert.equal(result.status, 'admitted');
+  assert.equal(result.source.sourceRevision, reading.sourceRevision);
+  assert.equal(result.profile, 'ptgae.disjunctive-finite-svo.v1');
+  const [ast] = result.readings;
+  assert.deepEqual([ast.left.aspect, ast.left.tense, ast.left.negated, ast.right.aspect, ast.right.tense, ast.rightArticle],
+    ['progressive', 'past', true, 'perfect', 'present', 'the']);
+  assert.equal(realizeDisjunction(ast, { englishBundle }), reading.sourceText);
+  assert.throws(() => realize(ast, { englishBundle }), TypeError);
+  assert.equal(compile(reading).status, 'unsupported');
+  const { left, right, disjunction } = result.sourceBindings;
+  assert.equal(disjunction.text, 'or');
+  assert.equal(reading.sourceText.slice(...disjunction.sourceSpan), 'or');
+  assert.equal(left.negator.text, 'not');
+  assert.equal(right.subjectDeterminer.text, 'the');
+  assert.notEqual(left.object.tokenId, right.object.tokenId);
+  for (const node of [...Object.values(left), ...Object.values(right)].filter(Boolean)) {
+    assert.equal(reading.sourceText.slice(...node.sourceSpan), node.text);
+  }
+  assert.deepEqual([result.truthCharge, result.signCellsAdmitted, result.executableEffects], [null, [], []]);
+});
+
+test('disjunction does not select either grammatical alternative or charge a SignCell', () => {
+  const reading = { sourceText: 'Mary read the book or Mary did not read the book.', englishBundle };
+  const { left, right } = compileDisjunction(reading).sourceBindings;
+  const bindings = [left, right].map(clause => Object.fromEntries(['subject', 'predicate', 'object']
+    .map(role => [role, { span: clause[role].sourceSpan, referent: 'fixture:' + role }])));
+  const bindingSource = 'fixture:disjunction-role-annotations';
+  const result = projectDisjunction({ reading, bindings, bindingSource });
+  assert.equal(result.status, 'candidate');
+  assert.deepEqual(result.candidates.map(item => [item.side, item.grammaticalPolarity]),
+    [['left', 'affirmative'], ['right', 'negative']]);
+  const [first, second] = result.candidates.map(({ candidate }) => candidate);
+  assert.ok(sameCell(first, second));
+  assert.ok([first, second].every(candidate => knowledgeReading(candidate) === knowledgeBottom()));
+  assert.deepEqual(result.executableEffects, []);
+  assert.throws(() => projectDisjunction({ reading, bindings: bindings.toReversed(), bindingSource }), /exact admitted source occurrence/);
+});
+
+test('a disjunctive finite reading requires exactly two native complete clauses and one literal or', () => {
+  for (const sourceText of [
+    'Either Mary read the book or Mary wrote the book.',
+    'Mary read or wrote the book.',
+    'Mary read the book, or Mary wrote the book.',
+    'Mary read the book or Mary wrote the book or Mary will read the book.',
+    'Mary read the book or Mary must write the book.',
+    'Mary read the book and Mary wrote the book.',
+  ]) {
+    const reading = { sourceText, englishBundle };
+    const result = compileDisjunction(reading);
+    assert.notEqual(result.status, 'admitted', sourceText);
+    assert.deepEqual([result.readings, result.sourceBindings, result.signCellsAdmitted, result.executableEffects],
+      [[], null, [], []]);
+    assert.deepEqual(projectDisjunction({ reading }).candidates, []);
+  }
+  const conjunction = compile({ sourceText: 'Mary read the book and Mary wrote the book.', englishBundle }).readings[0];
+  assert.throws(() => realizeDisjunction(conjunction, { englishBundle }), TypeError);
+  const withheld = compileDisjunction({ sourceText: 'Mary read the book or Mary must write the book.', englishBundle });
+  assert.equal(withheld.diagnostics[0].disjunct, 1);
 });
