@@ -6,10 +6,17 @@ import { finiteSourceReceipt } from './finite-source.mjs';
 import { checkSourceBoundSvo, lexical } from './source-bound-svo.mjs';
 
 export const FINITE_SVO_PROFILE = 'ptgae.finite-svo.v1';
-const astKind = 'ptgae.finite-svo-ast.v1';
+export const FUTURE_FINITE_SVO_PROFILE = 'ptgae.future-finite-svo.v1';
 const astFields = ['kind', 'subjectKind', 'subject', 'object', 'negated', 'verb', 'tense'];
 const verbs = ['build', 'grade', 'read', 'see', 'write'];
-const tenses = ['past', 'present'];
+const finite = {
+  profile: FINITE_SVO_PROFILE, astKind: 'ptgae.finite-svo-ast.v1',
+  compilationKind: 'ptgae.finite-svo-compilation.v1', tenses: ['past', 'present'], future: false,
+};
+const future = {
+  profile: FUTURE_FINITE_SVO_PROFILE, astKind: 'ptgae.future-finite-svo-ast.v1',
+  compilationKind: 'ptgae.future-finite-svo-compilation.v1', tenses: ['future'], future: true,
+};
 
 const node = ({ tokenId, text, sourceSpan }) => ({ tokenId, text, sourceSpan: [...sourceSpan] });
 
@@ -23,9 +30,19 @@ function render(ast) {
 
 /** Read a canonical finite PTGAE clause through the installed English supplier. */
 export function compilePtgaeFiniteSvo(input = {}) {
+  return compile(input, finite);
+}
+
+/** Read canonical will or will not while retaining the auxiliary occurrence. */
+export function compilePtgaeFutureFiniteSvo(input = {}) {
+  return compile(input, future);
+}
+
+function compile(input, edition) {
+  const { profile, astKind, compilationKind, tenses, future } = edition;
   const { sourceText, sourceRevision, englishBundle } = input;
   const output = {
-    kind: 'ptgae.finite-svo-compilation.v1', profile: FINITE_SVO_PROFILE, status: 'invalid',
+    kind: compilationKind, profile, status: 'invalid',
     ...finiteSourceReceipt(input),
     readings: [], sourceBindings: null, grammarAlternatives: [],
     interpretationAuthority: 'grammatical-candidate-only', truthCharge: null, signCellsAdmitted: [], executableEffects: [],
@@ -35,7 +52,7 @@ export function compilePtgaeFiniteSvo(input = {}) {
 
   const { received, failure, clause } = checkSourceBoundSvo({
     sourceText, sourceRevision, englishBundle, tagText,
-  }, { finite: true });
+  }, { finite: true, future });
   output.source = received.source;
   output.upstream = received.upstream;
   if (failure) {
@@ -45,7 +62,7 @@ export function compilePtgaeFiniteSvo(input = {}) {
     return { ...output, ...failure };
   }
 
-  const { subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary, words } = clause;
+  const { subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary, negator } = clause;
   const isSingular = word => Array.isArray(word.features)
     && word.features.includes('sg') && !word.features.includes('pl');
   if (!isSingular(subject) || !isSingular(object)) {
@@ -56,7 +73,7 @@ export function compilePtgaeFiniteSvo(input = {}) {
   }
   const fields = {
     kind: astKind, subjectKind: subjectDeterminer ? 'definite-noun' : 'proper-name',
-    subject: subject.text, object: object.text, negated: auxiliary !== null,
+    subject: subject.text, object: object.text, negated: negator !== null,
   };
   // This finite transitive inventory specifies the PTGAE production. The
   // English supplier owns every surface form, including irregular inflection.
@@ -72,7 +89,7 @@ export function compilePtgaeFiniteSvo(input = {}) {
     subjectDeterminer: subjectDeterminer ? node(subjectDeterminer) : null,
     objectDeterminer: node(objectDeterminer),
     auxiliary: auxiliary ? node(auxiliary) : null,
-    negator: auxiliary ? node(words[words.length - 4]) : null,
+    negator: negator ? node(negator) : null,
   };
   if (readings.length > 1) {
     return fail('ambiguous', 'PROFILE_FINITE_ALTERNATIVES', 'More than one finite reading realizes this source');
@@ -81,7 +98,16 @@ export function compilePtgaeFiniteSvo(input = {}) {
 }
 
 /** Realize only a well-typed AST whose native rereading reproduces its fields. */
-export function realizePtgaeFiniteSvo(input, { englishBundle } = {}) {
+export function realizePtgaeFiniteSvo(input, options) {
+  return realize(input, options, finite);
+}
+
+export function realizePtgaeFutureFiniteSvo(input, options) {
+  return realize(input, options, future);
+}
+
+function realize(input, { englishBundle } = {}, edition) {
+  const { astKind, tenses } = edition;
   const ast = readSourceRecord(input, 'finite SVO AST');
   if (!hasFields(ast, astFields) || ast.kind !== astKind || !['definite-noun', 'proper-name'].includes(ast.subjectKind)
     || !verbs.includes(ast.verb) || !tenses.includes(ast.tense) || typeof ast.negated !== 'boolean'
@@ -89,7 +115,7 @@ export function realizePtgaeFiniteSvo(input, { englishBundle } = {}) {
     throw new TypeError('Expected one typed PTGAE finite-SVO AST');
   }
   const sourceText = render(ast);
-  const rereading = compilePtgaeFiniteSvo({ sourceText, englishBundle });
+  const rereading = compile({ sourceText, englishBundle }, edition);
   if (rereading.status !== 'admitted' || astFields.some(key => rereading.readings[0][key] !== ast[key])) {
     throw new RangeError('The English supplier cannot reproduce this PTGAE finite AST uniquely');
   }

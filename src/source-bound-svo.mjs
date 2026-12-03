@@ -30,7 +30,7 @@ export function matchesSvoArcs(grammarRelations, expected) {
       && isReading(arc.parserValue, 'knowledge') && isTruthTop(arc.parserValue)).length === 1);
 }
 
-export function checkSourceBoundSvo(input, { finite = false } = {}) {
+export function checkSourceBoundSvo(input, { finite = false, future = false } = {}) {
   const received = consumeEnglishAlgebra(input);
   const fail = (status, code, message) => ({ received, failure: { status, diagnostics: [{ code, message }] } });
   if (received.status !== 'candidate') {
@@ -69,19 +69,17 @@ export function checkSourceBoundSvo(input, { finite = false } = {}) {
   const subject = words[subjectIndex];
   const [predicate, objectDeterminer, object] = words.slice(-3);
   const prefix = words.slice(subjectIndex + 1, -3);
-  if (finite && (words.length < subjectIndex + 4 || ![0, 2].includes(prefix.length))) {
-    return fail('unsupported', 'PROFILE_FINITE_PRODUCTION',
-      'Use a subject, one finite verb or does/did not plus a base verb, then the definite object');
+  if (finite && (words.length < subjectIndex + 4 || !(future ? [1, 2] : [0, 2]).includes(prefix.length))) {
+    return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', future
+      ? 'Use a subject, will with optional not, a base verb, then the definite object'
+      : 'Use a subject, one finite verb or does/did not plus a base verb, then the definite object');
   }
-  let auxiliary = null;
-  if (prefix.length === 2) {
-    const [word, negator] = prefix;
-    if (!['does', 'did'].includes(word.text) || !hasTag(word, 'aux')
-      || negator.text !== 'not' || !hasTag(negator, 'neg')) {
-      return fail('unsupported', 'PROFILE_FINITE_PRODUCTION',
-        'The finite profile supports only does not and did not before a base verb');
-    }
-    auxiliary = word;
+  const [auxiliary = null, negator = null] = prefix;
+  if (auxiliary && (!(future ? ['will'] : ['does', 'did']).includes(auxiliary.text) || !hasTag(auxiliary, 'aux')
+    || (negator && (negator.text !== 'not' || !hasTag(negator, 'neg'))))) {
+    return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', future
+      ? 'The future profile supports only will and will not before a base verb'
+      : 'The finite profile supports only does not and did not before a base verb');
   }
   if (!(hasTag(subject, 'noun') && hasTag(predicate, 'verb') && hasTag(objectDeterminer, 'det')
     && hasTag(object, 'noun') && (!subjectDeterminer || hasTag(subjectDeterminer, 'det')))) {
@@ -108,5 +106,5 @@ export function checkSourceBoundSvo(input, { finite = false } = {}) {
     return fail('unsupported', 'PROFILE_ARCS',
       'Decided, positive-only English nsubj, dobj and det observations must match the production exactly');
   }
-  return { received, clause: { words, subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary, sourceSpan } };
+  return { received, clause: { words, subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary, negator, sourceSpan } };
 }

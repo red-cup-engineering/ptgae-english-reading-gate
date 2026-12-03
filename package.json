@@ -1,6 +1,6 @@
 {
   "name": "@red-cup-engineering/ptgae-english-reading-gate",
-  "version": "0.1.5-dev.0",
+  "version": "0.1.6-dev.0",
   "type": "module",
   "description": "Receive pinned Lenticule English candidate parses without promoting syntax to evidence or authority.",
   "exports": {
@@ -15,7 +15,7 @@
     "./coordinated-finite-svo": "./src/coordinated-finite-svo.mjs"
   },
   "peerDependencies": {
-    "@lenticule-science/english-language-algebra": "^0.1.14 || 0.1.17-dev.0 || 0.1.18-dev.0"
+    "@lenticule-science/english-language-algebra": "^0.1.19 || 0.1.19-dev.0"
   },
   "repository": {
     "type": "git",
@@ -37,6 +37,6 @@
   },
   "scripts": {
     "test": "node --test test/context-reading.test.mjs",
-    "test:native-english": "node --test test/native-english-context.test.mjs test/native-finite-svo.test.mjs test/native-finite-context-reading.test.mjs test/native-finite-sign-reading.test.mjs test/native-reported-finite-svo.test.mjs test/native-coordinated-finite-svo.test.mjs"
+    "test:native-english": "node --test test/native-english-context.test.mjs test/native-finite-svo.test.mjs test/native-finite-context-reading.test.mjs test/native-finite-sign-reading.test.mjs test/native-reported-finite-svo.test.mjs test/native-coordinated-finite-svo.test.mjs test/native-future-finite-svo.test.mjs"
   }
 }
