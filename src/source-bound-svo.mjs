@@ -31,14 +31,17 @@ export function matchesSvoArcs(grammarRelations, expected) {
       && isReading(arc.parserValue, 'knowledge') && isTruthTop(arc.parserValue)).length === 1);
 }
 
+export function bindToken(binding, offset, words) {
+  if (binding === null) return null;
+  const [start, end] = binding.sourceSpan.map(position => position + offset);
+  const original = words.find(word => word.text === binding.text
+    && word.sourceSpan?.[0] === start && word.sourceSpan[1] === end);
+  return original ? { tokenId: original.tokenId, text: original.text, sourceSpan: [start, end] } : undefined;
+}
+
 export function bindClause(clause, offset, words) {
-  return Object.fromEntries(Object.entries(clause.sourceBindings).map(([role, binding]) => {
-    if (binding === null) return [role, null];
-    const [start, end] = binding.sourceSpan.map(position => position + offset);
-    const original = words.find(word => word.text === binding.text
-      && word.sourceSpan?.[0] === start && word.sourceSpan[1] === end);
-    return [role, original ? { tokenId: original.tokenId, text: original.text, sourceSpan: [start, end] } : undefined];
-  }));
+  return Object.fromEntries(Object.entries(clause.sourceBindings)
+    .map(([role, binding]) => [role, bindToken(binding, offset, words)]));
 }
 
 export function matchesSvoFrame(roleBindings, { subject, predicate, object }) {

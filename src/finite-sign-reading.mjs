@@ -6,13 +6,14 @@ import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four
 import { readRoleReferents } from './context-assay.mjs';
 import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo, compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo, compilePtgaeProgressiveFiniteSvo } from './compile-finite-svo.mjs';
 import { compilePtgaeCoordinatedFiniteSvo } from './coordinated-finite-svo.mjs';
-import { compilePtgaeReportedFiniteSvo } from './reported-finite-svo.mjs';
+import { compilePtgaeReportedFiniteSvo, compilePtgaeReportedCoordinatedFiniteSvo } from './reported-finite-svo.mjs';
 
 export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
 export const FUTURE_FINITE_SIGN_READING_PROFILE = 'ptgae.future-finite-svo-sign.v1';
 export const PRESENT_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.present-perfect-finite-svo-sign.v1';
 export const PAST_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.past-perfect-finite-svo-sign.v1';
 export const PROGRESSIVE_FINITE_SIGN_READING_PROFILE = 'ptgae.progressive-finite-svo-sign.v1';
+export const REPORTED_COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-coordinated-finite-svo-sign.v1';
 export const COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.coordinated-finite-svo-sign.v1';
 export const REPORTED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-finite-svo-sign.v1';
 
@@ -68,12 +69,29 @@ export function projectPtgaeCoordinatedFiniteSignReading({ reading, bindings, bi
   const grammar = compilePtgaeCoordinatedFiniteSvo(reading);
   const output = { kind: COORDINATED_FINITE_SIGN_READING_PROFILE, grammar, candidates: [], executableEffects: [] };
   if (grammar.status !== 'admitted') return { ...output, status: 'grammar-withheld' };
+  const candidates = projectCoordinatedClauses(grammar.readings[0], grammar.sourceBindings, bindings, bindingSource);
+  return { ...output, status: 'candidate', candidates };
+}
+
+/** Project both quoted conjuncts with document offsets, retaining attribution as grammar. */
+export function projectPtgaeReportedCoordinatedFiniteSignReading({ reading, bindings, bindingSource }) {
+  const grammar = compilePtgaeReportedCoordinatedFiniteSvo(reading);
+  const output = {
+    kind: REPORTED_COORDINATED_FINITE_SIGN_READING_PROFILE, grammar, quotedPropositions: [], executableEffects: [],
+  };
+  if (grammar.status !== 'admitted') return { ...output, status: 'grammar-withheld' };
+  const quotedPropositions = projectCoordinatedClauses(
+    grammar.readings[0].quote, grammar.sourceBindings.embedded, bindings, bindingSource,
+  );
+  return { ...output, status: 'candidate', quotedPropositions };
+}
+
+function projectCoordinatedClauses(ast, sourceBindings, bindings, bindingSource) {
   const pair = readSourceArray(bindings, 'coordinated role bindings', 2);
   if (pair.length !== 2) throw new RangeError('Coordination requires exactly two sets of role bindings');
-  const candidates = ['left', 'right'].map((side, index) => ({
-    side, ...projectBoundClause(grammar.readings[0][side], grammar.sourceBindings[side], pair[index], bindingSource),
+  return ['left', 'right'].map((side, index) => ({
+    side, ...projectBoundClause(ast[side], sourceBindings[side], pair[index], bindingSource),
   }));
-  return { ...output, status: 'candidate', candidates };
 }
 
 /** Project the quoted proposition using original document offsets and explicit referents. */
