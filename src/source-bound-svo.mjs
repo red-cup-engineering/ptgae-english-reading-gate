@@ -52,8 +52,10 @@ const finiteProductions = {
     message: 'Use a subject, one finite verb or does/did not plus a base verb, then the definite object' },
   future: { prefixLengths: [1, 2], auxiliaries: ['will'],
     message: 'Use a subject, will with optional not, a base verb, then the definite object' },
-  perfect: { prefixLengths: [1, 2], auxiliaries: ['has'],
+  presentPerfect: { prefixLengths: [1, 2], auxiliaries: ['has'],
     message: 'Use a subject, has with optional not, a past participle, then the definite object' },
+  pastPerfect: { prefixLengths: [1, 2], auxiliaries: ['had'],
+    message: 'Use a subject, had with optional not, a past participle, then the definite object' },
 };
 
 export function checkSourceBoundSvo(input, { finite = false, construction = 'simple' } = {}) {

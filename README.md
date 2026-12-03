@@ -154,3 +154,12 @@ The separate present-perfect profile accepts `has` with an optional
 `not` and an attested participle, as in `Mary has not written the record.`.
 The AST records present tense and perfect aspect separately. Its SignCell
 projection preserves aspect as part of the predicate coordinate.
+
+The separate past-perfect profile accepts `had` with optional `not` and
+the same attested past participles. Exact overlaps and SignCell settlement
+retain perfect aspect and the clause's tense. Coordination and quotation
+can embed both perfect profiles and retain the original auxiliary occurrence.
+
+The mixed finite context assay selects the original atomic grammar profile
+for each passage. Predicate overlaps compare lemma, tense, aspect and
+negation. Subject- and object-only overlaps compare only their selected roles.

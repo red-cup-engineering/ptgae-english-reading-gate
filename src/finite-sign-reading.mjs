@@ -4,13 +4,14 @@ import { admitRules } from '@red-cup-engineering/signchain/rules';
 import { settleCells } from '@red-cup-engineering/signcraft/settle';
 import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four';
 import { readRoleReferents } from './context-assay.mjs';
-import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo, compilePtgaePresentPerfectFiniteSvo } from './compile-finite-svo.mjs';
+import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo, compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo } from './compile-finite-svo.mjs';
 import { compilePtgaeCoordinatedFiniteSvo } from './coordinated-finite-svo.mjs';
 import { compilePtgaeReportedFiniteSvo } from './reported-finite-svo.mjs';
 
 export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
 export const FUTURE_FINITE_SIGN_READING_PROFILE = 'ptgae.future-finite-svo-sign.v1';
 export const PRESENT_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.present-perfect-finite-svo-sign.v1';
+export const PAST_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.past-perfect-finite-svo-sign.v1';
 export const COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.coordinated-finite-svo-sign.v1';
 export const REPORTED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-finite-svo-sign.v1';
 
@@ -43,6 +44,10 @@ export function projectPtgaeFutureFiniteSignReading(source) {
 
 export function projectPtgaePresentPerfectFiniteSignReading(source) {
   return projectSimpleClause(source, compilePtgaePresentPerfectFiniteSvo, PRESENT_PERFECT_FINITE_SIGN_READING_PROFILE);
+}
+
+export function projectPtgaePastPerfectFiniteSignReading(source) {
+  return projectSimpleClause(source, compilePtgaePastPerfectFiniteSvo, PAST_PERFECT_FINITE_SIGN_READING_PROFILE);
 }
 
 function projectSimpleClause({ reading, binding, bindingSource }, compile, profile) {
@@ -90,6 +95,14 @@ export function settlePtgaeFiniteSignReading(input) {
 
 export function settlePtgaeFutureFiniteSignReading(input) {
   return settle(input, projectPtgaeFutureFiniteSignReading);
+}
+
+export function settlePtgaePresentPerfectFiniteSignReading(input) {
+  return settle(input, projectPtgaePresentPerfectFiniteSignReading);
+}
+
+export function settlePtgaePastPerfectFiniteSignReading(input) {
+  return settle(input, projectPtgaePastPerfectFiniteSignReading);
 }
 
 function settle({ evidence = [], rules = [], verifyAuthority, ...source }, project) {

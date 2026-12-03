@@ -1,19 +1,26 @@
 import { cellularSheaf, sheafSourceArray, sheafSourceField } from '@red-cup-engineering/signgraph/cellular-sheaf';
 import { assaySourceBoundContexts } from './context-assay.mjs';
-import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo } from './compile-finite-svo.mjs';
+import {
+  compileEmbeddedFiniteSvo, compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo,
+  compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo,
+} from './compile-finite-svo.mjs';
 
 export const FINITE_CONTEXT_READING_PROFILE = 'ptgae.finite-svo-context.v1';
 export const FUTURE_FINITE_CONTEXT_READING_PROFILE = 'ptgae.future-finite-svo-context.v1';
-const coordinateNames = ['subject', 'predicate', 'object', 'verb', 'tense', 'negated'];
-const roleColumns = new Map([['subject', [0]], ['predicate', [1, 3, 4, 5]], ['object', [2]]]);
+export const PRESENT_PERFECT_FINITE_CONTEXT_READING_PROFILE = 'ptgae.present-perfect-finite-svo-context.v1';
+export const PAST_PERFECT_FINITE_CONTEXT_READING_PROFILE = 'ptgae.past-perfect-finite-svo-context.v1';
+export const MIXED_FINITE_CONTEXT_READING_PROFILE = 'ptgae.mixed-finite-svo-context.v1';
+const simpleCoordinates = ['subject', 'predicate', 'object', 'verb', 'tense', 'negated'];
+const simpleRoles = new Map([['subject', [0]], ['predicate', [1, 3, 4, 5]], ['object', [2]]]);
+const aspectualRoles = new Map(simpleRoles).set('predicate', [1, 3, 4, 5, 6]);
 
-function projectOverlap(edge) {
+function projectOverlap(edge, coordinateNames, roleColumns) {
   const supplied = sheafSourceField(edge, 'roles', true);
-  const roles = supplied === undefined ? [...roleColumns.keys()] : readOverlapRoles(supplied);
+  const roles = supplied === undefined ? [...roleColumns.keys()] : readOverlapRoles(supplied, roleColumns);
   return { roles, coordinates: roles.flatMap(role => roleColumns.get(role).map(index => coordinateNames[index])) };
 }
 
-function readOverlapRoles(source) {
+function readOverlapRoles(source, roleColumns) {
   if (!Array.isArray(source) || source.length === 0 || source.length > roleColumns.size) {
     throw new TypeError('Each finite overlap requires one or more known roles');
   }
@@ -24,7 +31,7 @@ function readOverlapRoles(source) {
   return [...roleColumns.keys()].filter(role => roles.includes(role));
 }
 
-function encode(vertices, edges, tuples) {
+function encode(vertices, edges, tuples, coordinateNames, roleColumns) {
   const columns = coordinateNames.map((name, index) => {
     const entries = [...new Map(tuples.map(tuple => [JSON.stringify(tuple[index]), tuple[index]])).entries()]
       .sort(([one], [two]) => one < two ? -1 : one > two ? 1 : 0);
@@ -55,10 +62,10 @@ function encode(vertices, edges, tuples) {
 function compileContext(compile, source) {
   const compilation = compile(source);
   if (compilation.status !== 'admitted') return { ...compilation, predications: [] };
-  const [{ verb, tense, negated }] = compilation.readings;
+  const [{ verb, tense, negated, aspect }] = compilation.readings;
   return {
     ...compilation,
-    predications: [{ ...compilation.sourceBindings, verb, tense, negated }],
+    predications: [{ ...compilation.sourceBindings, verb, tense, negated, ...(aspect ? { aspect } : {}) }],
   };
 }
 
@@ -74,12 +81,27 @@ export function assayPtgaeFutureFiniteContextReading(input) {
   return assay(input, FUTURE_FINITE_CONTEXT_READING_PROFILE, compilePtgaeFutureFiniteSvo);
 }
 
-function assay(input, profile, compile) {
+export function assayPtgaePresentPerfectFiniteContextReading(input) {
+  return assay(input, PRESENT_PERFECT_FINITE_CONTEXT_READING_PROFILE, compilePtgaePresentPerfectFiniteSvo, true);
+}
+
+export function assayPtgaePastPerfectFiniteContextReading(input) {
+  return assay(input, PAST_PERFECT_FINITE_CONTEXT_READING_PROFILE, compilePtgaePastPerfectFiniteSvo, true);
+}
+
+/** Compare passages from any admitted atomic finite profile. */
+export function assayPtgaeMixedFiniteContextReading(input) {
+  return assay(input, MIXED_FINITE_CONTEXT_READING_PROFILE, compileEmbeddedFiniteSvo, true);
+}
+
+function assay(input, profile, compile, includeAspect = false) {
+  const coordinateNames = includeAspect ? [...simpleCoordinates, 'aspect'] : simpleCoordinates;
+  const roleColumns = includeAspect ? aspectualRoles : simpleRoles;
   return assaySourceBoundContexts(input, {
     profile,
     compile: source => compileContext(compile, source),
-    coordinates: ({ verb, tense, negated }) => [verb, tense, negated],
-    projectOverlap,
-    encode,
+    coordinates: ({ verb, tense, negated, aspect }) => [verb, tense, negated, ...(includeAspect ? [aspect ?? 'simple'] : [])],
+    projectOverlap: edge => projectOverlap(edge, coordinateNames, roleColumns),
+    encode: (vertices, edges, tuples) => encode(vertices, edges, tuples, coordinateNames, roleColumns),
   });
 }
