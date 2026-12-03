@@ -191,3 +191,9 @@ occurrences retain document offsets through coordination and quotation. The
 mixed context assay compares future aspect on predicate overlaps. SignCell
 settlement retains aspect as part of the coordinate and receives testimony
 through the same authority check as the other finite profiles.
+
+`compilePtgaeReportedDisjunctiveFiniteSvo` receives a direct quotation
+containing two complete finite clauses joined by `or`. It preserves the
+document coordinates of the speaker, reporting verb, connective and quoted
+roles. The corresponding realizer reproduces the quotation. The SignCell
+projection returns two unwitnessed quoted alternatives.
