@@ -1,6 +1,6 @@
 {
   "name": "@red-cup-engineering/ptgae-english-reading-gate",
-  "version": "0.1.9-dev.0",
+  "version": "0.1.10-dev.0",
   "type": "module",
   "description": "Receive pinned Lenticule English candidate parses without promoting syntax to evidence or authority.",
   "exports": {

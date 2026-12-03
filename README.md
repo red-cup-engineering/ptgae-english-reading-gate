@@ -197,3 +197,8 @@ containing two complete finite clauses joined by `or`. It preserves the
 document coordinates of the speaker, reporting verb, connective and quoted
 roles. The corresponding realizer reproduces the quotation. The SignCell
 projection returns two unwitnessed quoted alternatives.
+
+Use the profile-specific context assays to require progressive, future-perfect,
+or future-progressive grammar in every passage of a comparison. Predicate
+overlaps include lemma, tense, polarity, and aspect. Use the mixed assay to
+compare passages across profiles.

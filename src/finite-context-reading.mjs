@@ -2,13 +2,17 @@ import { cellularSheaf, sheafSourceArray, sheafSourceField } from '@red-cup-engi
 import { assaySourceBoundContexts } from './context-assay.mjs';
 import {
   compileEmbeddedFiniteSvo, compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo,
-  compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo,
+  compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo, compilePtgaeProgressiveFiniteSvo,
+  compilePtgaeFuturePerfectFiniteSvo, compilePtgaeFutureProgressiveFiniteSvo,
 } from './compile-finite-svo.mjs';
 
 export const FINITE_CONTEXT_READING_PROFILE = 'ptgae.finite-svo-context.v1';
 export const FUTURE_FINITE_CONTEXT_READING_PROFILE = 'ptgae.future-finite-svo-context.v1';
 export const PRESENT_PERFECT_FINITE_CONTEXT_READING_PROFILE = 'ptgae.present-perfect-finite-svo-context.v1';
 export const PAST_PERFECT_FINITE_CONTEXT_READING_PROFILE = 'ptgae.past-perfect-finite-svo-context.v1';
+export const PROGRESSIVE_FINITE_CONTEXT_READING_PROFILE = 'ptgae.progressive-finite-svo-context.v1';
+export const FUTURE_PERFECT_FINITE_CONTEXT_READING_PROFILE = 'ptgae.future-perfect-finite-svo-context.v1';
+export const FUTURE_PROGRESSIVE_FINITE_CONTEXT_READING_PROFILE = 'ptgae.future-progressive-finite-svo-context.v1';
 export const MIXED_FINITE_CONTEXT_READING_PROFILE = 'ptgae.mixed-finite-svo-context.v1';
 const simpleCoordinates = ['subject', 'predicate', 'object', 'verb', 'tense', 'negated'];
 const simpleRoles = new Map([['subject', [0]], ['predicate', [1, 3, 4, 5]], ['object', [2]]]);
@@ -87,6 +91,18 @@ export function assayPtgaePresentPerfectFiniteContextReading(input) {
 
 export function assayPtgaePastPerfectFiniteContextReading(input) {
   return assay(input, PAST_PERFECT_FINITE_CONTEXT_READING_PROFILE, compilePtgaePastPerfectFiniteSvo, true);
+}
+
+export function assayPtgaeProgressiveFiniteContextReading(input) {
+  return assay(input, PROGRESSIVE_FINITE_CONTEXT_READING_PROFILE, compilePtgaeProgressiveFiniteSvo, true);
+}
+
+export function assayPtgaeFuturePerfectFiniteContextReading(input) {
+  return assay(input, FUTURE_PERFECT_FINITE_CONTEXT_READING_PROFILE, compilePtgaeFuturePerfectFiniteSvo, true);
+}
+
+export function assayPtgaeFutureProgressiveFiniteContextReading(input) {
+  return assay(input, FUTURE_PROGRESSIVE_FINITE_CONTEXT_READING_PROFILE, compilePtgaeFutureProgressiveFiniteSvo, true);
 }
 
 /** Compare passages from any admitted atomic finite profile. */
