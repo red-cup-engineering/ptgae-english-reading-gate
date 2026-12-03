@@ -146,3 +146,9 @@ A definite subject in the right conjunct can begin with lowercase `the`.
 The coordination AST retains that spelling for realization. The original
 capitalized variant still round-trips. Both spellings require the native
 determiner occurrence and the same decided role and dependency checks.
+
+The reported coordination profile admits one directly quoted coordination
+under the existing `said` frame. Both conjuncts and their conjunction must
+rebind to the report's native document occurrences. Its Sign projection
+returns two unwitnessed quoted propositions with document offsets. The
+speaker's attribution stays in the grammar receipt.

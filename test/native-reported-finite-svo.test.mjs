@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { knowledgeBottom } from '@red-cup-engineering/metrologic/four';
 import { knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
-import { projectPtgaeFiniteSignReading, projectPtgaeReportedFiniteSignReading } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
+import { projectPtgaeFiniteSignReading, projectPtgaeReportedFiniteSignReading, projectPtgaeReportedCoordinatedFiniteSignReading } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
 import manifest from '@lenticule-science/english-language-algebra/package.json' with { type: 'json' };
-import { compilePtgaeReportedFiniteSvo, realizePtgaeReportedFiniteSvo } from '@red-cup-engineering/ptgae-english-reading-gate/reported-finite-svo';
+import { compilePtgaeReportedFiniteSvo, realizePtgaeReportedFiniteSvo, compilePtgaeReportedCoordinatedFiniteSvo, realizePtgaeReportedCoordinatedFiniteSvo } from '@red-cup-engineering/ptgae-english-reading-gate/reported-finite-svo';
 
 const englishBundle = {
   package: manifest.name, version: manifest.version, sourceCommit: process.env.PTGAE_ENGLISH_SOURCE_COMMIT,
@@ -114,5 +114,52 @@ test('a future quotation binds the original document tokens and supplies no test
     const refused = compilePtgaeReportedFiniteSvo({ ...reading, sourceText: 'Mary said, “' + quote + '”' });
     assert.notEqual(refused.status, 'admitted');
     assert.deepEqual(refused.readings, []);
+  }
+});
+
+test('a quotation can retain two original clause occurrences and project their unwitnessed coordinates', () => {
+  const sourceText = 'James said, “Mary read the book and the teacher is reading the book.”';
+  const reading = { sourceText, sourceRevision: 'quote:coordination', englishBundle };
+  const grammar = compilePtgaeReportedCoordinatedFiniteSvo(reading);
+  assert.equal(grammar.status, 'admitted');
+  assert.equal(grammar.source.sourceRevision, reading.sourceRevision);
+  assert.equal(grammar.truthCharge, null);
+  assert.equal(realizePtgaeReportedCoordinatedFiniteSvo(grammar.readings[0], { englishBundle }), sourceText);
+  const { speaker, embedded: { left, right, conjunction } } = grammar.sourceBindings;
+  assert.equal(speaker.text, 'James');
+  assert.equal(sourceText.slice(...conjunction.sourceSpan), 'and');
+  assert.notEqual(left.object.tokenId, right.object.tokenId);
+  for (const token of [...Object.values(left), ...Object.values(right)].filter(Boolean)) {
+    assert.equal(sourceText.slice(...token.sourceSpan), token.text);
+  }
+
+  const bindings = [left, right].map((clause, index) => ({
+    subject: { span: clause.subject.sourceSpan, referent: ['person:mary', 'person:teacher'][index] },
+    predicate: { span: clause.predicate.sourceSpan, referent: 'action:read' },
+    object: { span: clause.object.sourceSpan, referent: 'book:1' },
+  }));
+  const project = projectPtgaeReportedCoordinatedFiniteSignReading;
+  const bindingSource = 'fixture:quoted-conjuncts';
+  const projection = project({ reading, bindings, bindingSource });
+  assert.equal(projection.status, 'candidate');
+  assert.deepEqual(projection.quotedPropositions.map(item => item.side), ['left', 'right']);
+  const [a, b] = projection.quotedPropositions.map(item => item.candidate);
+  assert.ok(!sameCell(a, b));
+  assert.deepEqual([a.predicate.tense, b.predicate.tense, b.predicate.aspect], ['past', 'present', 'progressive']);
+  for (const cell of [a, b]) {
+    assert.equal(knowledgeReading(cell), knowledgeBottom());
+    assert.deepEqual([cell.for, cell.against], [[], []]);
+  }
+  assert.throws(() => project({ reading, bindings: bindings.toReversed(), bindingSource }), /exact admitted source occurrence/);
+  assert.notEqual(compilePtgaeReportedFiniteSvo(reading).status, 'admitted');
+
+  for (const unsupported of [
+    sourceText.replace('and the teacher is reading the book', 'or the teacher is reading the book'),
+    sourceText.replace('is reading', 'might read'),
+    'James said, “Mary read the book.”',
+  ]) {
+    const withheld = project({ reading: { ...reading, sourceText: unsupported } });
+    assert.equal(withheld.status, 'grammar-withheld');
+    assert.deepEqual(withheld.quotedPropositions, []);
   }
 });

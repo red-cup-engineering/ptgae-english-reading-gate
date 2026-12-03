@@ -4,11 +4,22 @@ import { receiveEnglishReading } from './admit-english-reading.mjs';
 import { isReading, isTruthTop } from '@red-cup-engineering/metrologic/four';
 import { hasFields, readSourceRecord } from '@red-cup-engineering/semiotic-content-address-system';
 import { compileEmbeddedFiniteSvo, realizeEmbeddedFiniteSvo } from './compile-finite-svo.mjs';
+import { compilePtgaeCoordinatedFiniteSvo, realizePtgaeCoordinatedFiniteSvo } from './coordinated-finite-svo.mjs';
 import { finiteSourceReceipt } from './finite-source.mjs';
-import { bindClause, lexical, matchesSvoArcs, matchesSvoFrame, svoArcs } from './source-bound-svo.mjs';
+import { bindClause, bindToken, lexical, matchesSvoArcs, matchesSvoFrame, svoArcs } from './source-bound-svo.mjs';
 
 export const REPORTED_FINITE_SVO_PROFILE = 'ptgae.reported-finite-svo.v1';
-const astKind = 'ptgae.reported-finite-svo-ast.v1';
+export const REPORTED_COORDINATED_FINITE_SVO_PROFILE = 'ptgae.reported-coordinated-finite-svo.v1';
+const atomic = {
+  profile: REPORTED_FINITE_SVO_PROFILE, astKind: 'ptgae.reported-finite-svo-ast.v1',
+  compilationKind: 'ptgae.reported-finite-svo-compilation.v1',
+  compileQuote: compileEmbeddedFiniteSvo, realizeQuote: realizeEmbeddedFiniteSvo, bindQuote: bindAtomicQuote,
+};
+const coordinated = {
+  profile: REPORTED_COORDINATED_FINITE_SVO_PROFILE, astKind: 'ptgae.reported-coordinated-finite-svo-ast.v1',
+  compilationKind: 'ptgae.reported-coordinated-finite-svo-compilation.v1',
+  compileQuote: compilePtgaeCoordinatedFiniteSvo, realizeQuote: realizePtgaeCoordinatedFiniteSvo, bindQuote: bindCoordinatedQuote,
+};
 
 function isName(text) {
   return typeof text === 'string' && lexical.test(text) && /^\p{Lu}/u.test(text)
@@ -35,9 +46,18 @@ function hasSettledSpeaker(sentence, speaker, cue) {
 }
 
 export function compilePtgaeReportedFiniteSvo(input = {}) {
+  return compile(input, atomic);
+}
+
+export function compilePtgaeReportedCoordinatedFiniteSvo(input = {}) {
+  return compile(input, coordinated);
+}
+
+function compile(input, edition) {
+  const { profile, astKind, compilationKind, compileQuote, bindQuote } = edition;
   const { sourceText, sourceRevision, englishBundle } = input;
   const output = {
-    kind: 'ptgae.reported-finite-svo-compilation.v1', profile: REPORTED_FINITE_SVO_PROFILE, status: 'invalid',
+    kind: compilationKind, profile, status: 'invalid',
     ...finiteSourceReceipt(input),
     readings: [], sourceBindings: null, embeddedSource: null,
     interpretationAuthority: 'grammatical-attribution-candidate-only',
@@ -78,7 +98,7 @@ export function compilePtgaeReportedFiniteSvo(input = {}) {
     return fail('ambiguous', 'REPORT_SPEAKER_ROLE', 'The finite report requires exactly one decided native speaker occurrence');
   }
 
-  const embedded = compileEmbeddedFiniteSvo({ sourceText: quote, sourceRevision, englishBundle });
+  const embedded = compileQuote({ sourceText: quote, sourceRevision, englishBundle });
   const offset = content.sourceSpan[0] + 1;
   output.embeddedSource = { ...embedded.source, sourceSpan: [offset, content.sourceSpan[1] - 1] };
   if (embedded.status !== 'admitted') return { ...output, status: embedded.status, diagnostics: embedded.diagnostics };
@@ -87,31 +107,67 @@ export function compilePtgaeReportedFiniteSvo(input = {}) {
     return fail('unparsed', 'REPORT_NATIVE_OCCURRENCES', 'The complete document must have one native occurrence map');
   }
   const { words, grammarRelations, roleBindings } = received.sentences[0];
-  const original = bindClause(embedded, offset, words);
-  if (Object.values(original).includes(undefined)) {
-    return fail('unparsed', 'REPORT_SOURCE_SPANS', 'All quoted role bindings must match original source tokens');
-  }
-  const quotedTokenIds = new Set(words
-    .filter(word => word.sourceSpan?.[0] >= offset && word.sourceSpan[1] < content.sourceSpan[1])
-    .map(word => word.tokenId));
+  const quotedWords = words.filter(word => word.sourceSpan?.[0] >= offset && word.sourceSpan[1] < content.sourceSpan[1]);
+  const quotedTokenIds = new Set(quotedWords.map(word => word.tokenId));
   const quoteArcs = grammarRelations.filter(arc => quotedTokenIds.has(arc.head) && quotedTokenIds.has(arc.dependent));
-  if (!matchesSvoArcs(quoteArcs, svoArcs(original, embedded.readings[0].aspect)) || !matchesSvoFrame(roleBindings, original)) {
-    return fail('unsupported', 'REPORT_EMBEDDED_GRAMMAR', 'The full document must attest the quoted clause dependency arcs and role frame');
-  }
-  output.sourceBindings = { speaker, cue, quote: content, embedded: original };
+  const rebound = bindQuote(embedded, offset, quotedWords, quoteArcs, roleBindings);
+  if (rebound.failure) return fail(...rebound.failure);
+
   return {
     ...output, status: 'admitted',
+    sourceBindings: { speaker, cue, quote: content, embedded: rebound.bindings },
     readings: [{ kind: astKind, speaker: speaker.text, quote: embedded.readings[0] }],
   };
 }
 
-export function realizePtgaeReportedFiniteSvo(input, { englishBundle } = {}) {
+function bindAtomicQuote(embedded, offset, words, arcs, roles) {
+  const original = bindClause(embedded, offset, words);
+  if (Object.values(original).includes(undefined)) {
+    return { failure: ['unparsed', 'REPORT_SOURCE_SPANS', 'All quoted role bindings must match original source tokens'] };
+  }
+  if (!matchesSvoArcs(arcs, svoArcs(original, embedded.readings[0].aspect)) || !matchesSvoFrame(roles, original)) {
+    return { failure: ['unsupported', 'REPORT_EMBEDDED_GRAMMAR', 'The full document must attest the quoted clause dependency arcs and role frame'] };
+  }
+  return { bindings: original };
+}
+
+function bindCoordinatedQuote(embedded, offset, words, arcs, roles) {
+  const { conjunction, left, right } = embedded.sourceBindings;
+  const original = {
+    conjunction: bindToken(conjunction, offset, words),
+    left: bindClause({ sourceBindings: left }, offset, words),
+    right: bindClause({ sourceBindings: right }, offset, words),
+  };
+  const sides = [original.left, original.right];
+  if (!original.conjunction || sides.some(clause => Object.values(clause).includes(undefined))) {
+    return { failure: ['unparsed', 'REPORT_SOURCE_SPANS', 'Both quoted conjuncts and the conjunction must match original source tokens'] };
+  }
+  const [reading] = embedded.readings;
+  const expectedArcs = [...svoArcs(original.left, reading.left.aspect), ...svoArcs(original.right, reading.right.aspect)];
+  const tokenIds = new Set(words.map(word => word.tokenId));
+  const quoteRoles = roles.filter(role => tokenIds.has(role.bindings?.verb?.tokenId));
+  if (!matchesSvoArcs(arcs, expectedArcs) || quoteRoles.length !== 2
+    || sides.some(clause => !matchesSvoFrame(quoteRoles, clause))) {
+    return { failure: ['unsupported', 'REPORT_EMBEDDED_GRAMMAR', 'The full document must attest exactly two quoted clause frames and their dependency arcs'] };
+  }
+  return { bindings: original };
+}
+
+export function realizePtgaeReportedFiniteSvo(input, options) {
+  return realize(input, options, atomic);
+}
+
+export function realizePtgaeReportedCoordinatedFiniteSvo(input, options) {
+  return realize(input, options, coordinated);
+}
+
+function realize(input, { englishBundle } = {}, edition) {
   const ast = readSourceRecord(input, 'reported finite SVO AST');
-  if (!hasFields(ast, ['kind', 'speaker', 'quote']) || ast.kind !== astKind || !isName(ast.speaker)) {
+  if (!hasFields(ast, ['kind', 'speaker', 'quote']) || ast.kind !== edition.astKind || !isName(ast.speaker)) {
     throw new TypeError('Expected one typed PTGAE quoted report');
   }
-  const source = render(ast.speaker, realizeEmbeddedFiniteSvo(ast.quote, { englishBundle }));
-  const rereading = compilePtgaeReportedFiniteSvo({ sourceText: source, englishBundle });
+  const source = render(ast.speaker, edition.realizeQuote(ast.quote, { englishBundle }));
+  const rereading = compile({ sourceText: source, englishBundle }, edition);
   if (rereading.status !== 'admitted') throw new RangeError('The English supplier cannot reproduce this PTGAE attribution');
   return source;
 }
