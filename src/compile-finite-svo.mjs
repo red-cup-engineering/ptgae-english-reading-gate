@@ -8,6 +8,7 @@ import { checkSourceBoundSvo, lexical } from './source-bound-svo.mjs';
 export const FINITE_SVO_PROFILE = 'ptgae.finite-svo.v1';
 export const FUTURE_FINITE_SVO_PROFILE = 'ptgae.future-finite-svo.v1';
 export const PRESENT_PERFECT_FINITE_SVO_PROFILE = 'ptgae.present-perfect-finite-svo.v1';
+export const PAST_PERFECT_FINITE_SVO_PROFILE = 'ptgae.past-perfect-finite-svo.v1';
 const astFields = ['kind', 'subjectKind', 'subject', 'object', 'negated', 'verb', 'tense'];
 const verbs = ['build', 'grade', 'read', 'see', 'write'];
 const finite = {
@@ -22,7 +23,12 @@ const future = {
 const presentPerfect = {
   profile: PRESENT_PERFECT_FINITE_SVO_PROFILE, astKind: 'ptgae.present-perfect-finite-svo-ast.v1',
   compilationKind: 'ptgae.present-perfect-finite-svo-compilation.v1',
-  tenses: ['present'], aspect: 'perfect', construction: 'perfect',
+  tenses: ['present'], aspect: 'perfect', construction: 'presentPerfect',
+};
+const pastPerfect = {
+  profile: PAST_PERFECT_FINITE_SVO_PROFILE, astKind: 'ptgae.past-perfect-finite-svo-ast.v1',
+  compilationKind: 'ptgae.past-perfect-finite-svo-compilation.v1',
+  tenses: ['past'], aspect: 'perfect', construction: 'pastPerfect',
 };
 const fieldsFor = edition => edition.aspect ? [...astFields, 'aspect'] : astFields;
 
@@ -48,6 +54,10 @@ export function compilePtgaeFutureFiniteSvo(input = {}) {
 
 export function compilePtgaePresentPerfectFiniteSvo(input = {}) {
   return compile(input, presentPerfect);
+}
+
+export function compilePtgaePastPerfectFiniteSvo(input = {}) {
+  return compile(input, pastPerfect);
 }
 
 function compile(input, edition) {
@@ -125,6 +135,10 @@ export function realizePtgaePresentPerfectFiniteSvo(input, options) {
   return realize(input, options, presentPerfect);
 }
 
+export function realizePtgaePastPerfectFiniteSvo(input, options) {
+  return realize(input, options, pastPerfect);
+}
+
 function realize(input, { englishBundle } = {}, edition) {
   const { astKind, tenses, aspect } = edition;
   const requiredFields = fieldsFor(edition);
@@ -142,19 +156,21 @@ function realize(input, { englishBundle } = {}, edition) {
   return sourceText;
 }
 
-// Embedding profiles admit either of the separate simple-clause productions.
+// Embedding and mixed contexts select among the atomic clause productions.
 export function compileEmbeddedFiniteSvo(input) {
   // The discriminating prefix selects only the production to try. The
   // selected compiler still requires the full native attestation.
+  if (typeof input.sourceText !== 'string') return compilePtgaeFiniteSvo(input);
   const words = input.sourceText.split(' ', 4);
   const auxiliary = words[words[0] === 'The' ? 2 : 1];
   if (auxiliary === 'will') return compilePtgaeFutureFiniteSvo(input);
   if (auxiliary === 'has') return compilePtgaePresentPerfectFiniteSvo(input);
+  if (auxiliary === 'had') return compilePtgaePastPerfectFiniteSvo(input);
   return compilePtgaeFiniteSvo(input);
 }
 
 export function realizeEmbeddedFiniteSvo(input, options) {
   const ast = readSourceRecord(input, 'embedded finite SVO AST');
-  const edition = [finite, future, presentPerfect].find(candidate => candidate.astKind === ast.kind) ?? finite;
+  const edition = [finite, future, presentPerfect, pastPerfect].find(candidate => candidate.astKind === ast.kind) ?? finite;
   return realize(ast, options, edition);
 }
