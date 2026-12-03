@@ -6,9 +6,11 @@ import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four
 import { readRoleReferents } from './context-assay.mjs';
 import { compilePtgaeFiniteSvo } from './compile-finite-svo.mjs';
 import { compilePtgaeCoordinatedFiniteSvo } from './coordinated-finite-svo.mjs';
+import { compilePtgaeReportedFiniteSvo } from './reported-finite-svo.mjs';
 
 export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
 export const COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.coordinated-finite-svo-sign.v1';
+export const REPORTED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-finite-svo-sign.v1';
 
 function projectBoundClause(ast, sourceBindings, binding, bindingSource) {
   if (typeof bindingSource !== 'string' || !bindingSource.trim() || bindingSource.length > 256) {
@@ -46,6 +48,19 @@ export function projectPtgaeCoordinatedFiniteSignReading({ reading, bindings, bi
     side, ...projectBoundClause(grammar.readings[0][side], grammar.sourceBindings[side], pair[index], bindingSource),
   }));
   return { ...output, status: 'candidate', candidates };
+}
+
+/** Project the quoted proposition using original document offsets and explicit referents. */
+export function projectPtgaeReportedFiniteSignReading({ reading, binding, bindingSource }) {
+  const grammar = compilePtgaeReportedFiniteSvo(reading);
+  const output = {
+    kind: REPORTED_FINITE_SIGN_READING_PROFILE, grammar, quotedProposition: null, executableEffects: [],
+  };
+  if (grammar.status !== 'admitted') return { ...output, status: 'grammar-withheld' };
+  return {
+    ...output, status: 'candidate',
+    quotedProposition: projectBoundClause(grammar.readings[0].quote, grammar.sourceBindings.embedded, binding, bindingSource),
+  };
 }
 
 /**

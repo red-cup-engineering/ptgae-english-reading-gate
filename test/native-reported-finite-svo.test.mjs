@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { knowledgeBottom } from '@red-cup-engineering/metrologic/four';
+import { knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
+import { projectPtgaeFiniteSignReading, projectPtgaeReportedFiniteSignReading } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
 import manifest from '@lenticule-science/english-language-algebra/package.json' with { type: 'json' };
 import { compilePtgaeReportedFiniteSvo, realizePtgaeReportedFiniteSvo } from '@red-cup-engineering/ptgae-english-reading-gate/reported-finite-svo';
 
@@ -47,3 +50,44 @@ for (const [sourceText, code] of [
     assert.equal(result.truthCharge, null);
   });
 }
+
+test('the quote projects an unwitnessed clause with document offsets and no speaker substitution', () => {
+  const reading = { sourceText: 'Mary said, “Mary graded the exam.”', sourceRevision: 'fixture:quoted', englishBundle };
+  const embedded = compilePtgaeReportedFiniteSvo(reading).sourceBindings.embedded;
+  const binding = {
+    subject: { span: embedded.subject.sourceSpan, referent: 'person:separately-resolved-mary' },
+    predicate: { span: embedded.predicate.sourceSpan, referent: 'action:grade' },
+    object: { span: embedded.object.sourceSpan, referent: 'exam:1' },
+  };
+  const bindingSource = 'fixture:quote-annotation';
+  const result = projectPtgaeReportedFiniteSignReading({ reading, binding, bindingSource });
+  assert.equal(result.status, 'candidate');
+  assert.equal(result.grammar.source.sourceRevision, reading.sourceRevision);
+  assert.equal(result.grammar.sourceBindings.speaker.text, 'Mary');
+  assert.notDeepEqual(result.grammar.sourceBindings.speaker.sourceSpan, binding.subject.span);
+  const { candidate, grammaticalPolarity } = result.quotedProposition;
+  assert.equal(result.quotedProposition.bindingSource, bindingSource);
+  assert.equal(grammaticalPolarity, 'affirmative');
+  assert.equal(knowledgeReading(candidate), knowledgeBottom());
+  assert.deepEqual([candidate.for, candidate.against, result.executableEffects], [[], [], []]);
+
+  const quoteStart = result.grammar.embeddedSource.sourceSpan[0];
+  const localBinding = Object.fromEntries(Object.entries(binding).map(([role, { span, referent }]) =>
+    [role, { span: span.map(position => position - quoteStart), referent }]));
+  const standalone = projectPtgaeFiniteSignReading({
+    reading: { sourceText: 'Mary graded the exam.', englishBundle }, binding: localBinding, bindingSource,
+  });
+  assert.ok(sameCell(candidate, standalone.candidate));
+  assert.throws(() => projectPtgaeReportedFiniteSignReading({ reading, binding: localBinding, bindingSource }),
+    /exact admitted source occurrence/);
+  assert.throws(() => projectPtgaeReportedFiniteSignReading({ reading, binding }), /source locator/);
+});
+
+test('withheld attribution produces no quoted proposition', () => {
+  const result = projectPtgaeReportedFiniteSignReading({
+    reading: { sourceText: 'Mary said that Mary graded the exam.', englishBundle },
+  });
+  assert.equal(result.status, 'grammar-withheld');
+  assert.equal(result.quotedProposition, null);
+  assert.deepEqual(result.executableEffects, []);
+});
