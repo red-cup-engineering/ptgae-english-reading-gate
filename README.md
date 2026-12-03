@@ -177,3 +177,10 @@ their polarity and exact document bindings. The output reports each side
 separately even when both sides identify the same cell. Neither an affirmative
 nor a negative conjunct contributes a witness, and the pair contributes no
 witness for a compound assertion.
+
+`compilePtgaeDisjunctiveFiniteSvo` and `realizePtgaeDisjunctiveFiniteSvo`
+read and write two complete finite clauses joined by one literal `or`.
+The disjunction has its own AST and retains the original connective and each
+clause's native role occurrences. `projectPtgaeDisjunctiveFiniteSignReading`
+returns the two unwitnessed alternatives. It supplies no choice of branch or
+assertion of exclusive or inclusive truth.
