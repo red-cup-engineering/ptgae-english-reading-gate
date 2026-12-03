@@ -125,3 +125,19 @@ receipts, plus an unwitnessed coordinate for the quoted proposition.
 The speaker's name supplies no embedded referent, source authorization
 or witness. A directly stated clause and a quoted clause can concern the same
 coordinate when their separately supplied referents, verb and tense agree.
+
+## Future with will
+
+The `./finite-svo` export also offers a distinct `ptgae.future-finite-svo.v1`
+profile through `compilePtgaeFutureFiniteSvo` and `realizePtgaeFutureFiniteSvo`.
+It accepts the same noun phrases and five lexical predicates with `will` or
+`will not` followed by the verb's base form. Native dependency and role
+observations must match both the auxiliary and lexical positions. Canonical
+realization checks the base form, including spellings such as `read` that
+can occur in other tense constructions. Other modals, questions and perfect
+aspect fall outside this production.
+
+`projectPtgaeFutureFiniteSignReading` in `./finite-sign-reading` uses the
+future tense in its unwitnessed SignCell coordinate. Affirmative and negative
+utterances can concern the same future coordinate. This profile makes no
+prediction, promise or evidence claim.

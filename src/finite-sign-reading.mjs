@@ -4,11 +4,12 @@ import { admitRules } from '@red-cup-engineering/signchain/rules';
 import { settleCells } from '@red-cup-engineering/signcraft/settle';
 import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four';
 import { readRoleReferents } from './context-assay.mjs';
-import { compilePtgaeFiniteSvo } from './compile-finite-svo.mjs';
+import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo } from './compile-finite-svo.mjs';
 import { compilePtgaeCoordinatedFiniteSvo } from './coordinated-finite-svo.mjs';
 import { compilePtgaeReportedFiniteSvo } from './reported-finite-svo.mjs';
 
 export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
+export const FUTURE_FINITE_SIGN_READING_PROFILE = 'ptgae.future-finite-svo-sign.v1';
 export const COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.coordinated-finite-svo-sign.v1';
 export const REPORTED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-finite-svo-sign.v1';
 
@@ -29,9 +30,17 @@ function projectBoundClause(ast, sourceBindings, binding, bindingSource) {
  * and separately supplied referents. Polarity describes the grammar outside
  * the coordinate. Opposite utterances can therefore concern the same cell.
  */
-export function projectPtgaeFiniteSignReading({ reading, binding, bindingSource }) {
-  const grammar = compilePtgaeFiniteSvo(reading);
-  const result = { kind: FINITE_SIGN_READING_PROFILE, grammar, candidate: null, bindingSource: null };
+export function projectPtgaeFiniteSignReading(source) {
+  return projectSimpleClause(source, compilePtgaeFiniteSvo, FINITE_SIGN_READING_PROFILE);
+}
+
+export function projectPtgaeFutureFiniteSignReading(source) {
+  return projectSimpleClause(source, compilePtgaeFutureFiniteSvo, FUTURE_FINITE_SIGN_READING_PROFILE);
+}
+
+function projectSimpleClause({ reading, binding, bindingSource }, compile, profile) {
+  const grammar = compile(reading);
+  const result = { kind: profile, grammar, candidate: null, bindingSource: null };
   if (grammar.status !== 'admitted') return { ...result, status: 'grammar-withheld' };
   return { ...result, status: 'candidate',
     ...projectBoundClause(grammar.readings[0], grammar.sourceBindings, binding, bindingSource) };
