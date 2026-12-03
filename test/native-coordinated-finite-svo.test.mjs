@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import manifest from '@lenticule-science/english-language-algebra/package.json' with { type: 'json' };
+import { knowledgeBottom } from '@red-cup-engineering/metrologic/four';
+import { knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
+import { compilePtgaeCoordinatedFiniteSvo as compile, realizePtgaeCoordinatedFiniteSvo as realize } from '@red-cup-engineering/ptgae-english-reading-gate/coordinated-finite-svo';
+import { projectPtgaeCoordinatedFiniteSignReading as project } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
+
+const englishBundle = {
+  package: manifest.name, version: manifest.version, sourceCommit: process.env.PTGAE_ENGLISH_SOURCE_COMMIT,
+};
+assert.match(englishBundle.sourceCommit ?? '', /^[0-9a-f]{40}$/u, 'Set PTGAE_ENGLISH_SOURCE_COMMIT to the received source revision');
+
+test('coordinates complete finite clauses and retains unique native document occurrences', () => {
+  const sourceText = 'The café graded the exam and Mary did not grade the exam.';
+  const sourceRevision = 'fixture:coordinate';
+  const result = compile({ sourceText, sourceRevision, englishBundle });
+  assert.equal(result.status, 'admitted');
+  assert.equal(result.source.sourceRevision, sourceRevision);
+  const [ast] = result.readings;
+  assert.equal(ast.left.subject, 'café');
+  assert.equal(ast.right.negated, true);
+  assert.equal(realize(ast, { englishBundle }), sourceText);
+  const { conjunction, left, right } = result.sourceBindings;
+  const tokens = [conjunction, ...Object.values(left), ...Object.values(right)].filter(token => token !== null);
+  assert.equal(new Set(tokens.map(token => token.tokenId)).size, tokens.length);
+  for (const token of tokens) assert.equal(sourceText.slice(...token.sourceSpan), token.text);
+  assert.notEqual(left.object.tokenId, right.object.tokenId);
+  assert.equal(compile({ sourceText, englishBundle, expectedSourceSha256: '0'.repeat(64) }).diagnostics[0].code, 'PROFILE_SOURCE_DIGEST');
+  assert.throws(() => realize({ ...ast, left: { ...ast.left, verb: 'sing' } }, { englishBundle }), TypeError);
+});
+
+test('requires two complete clauses and withholds the whole reading when either fails', () => {
+  for (const sourceText of [
+    'Mary reads and writes the book.',
+    'Mary reads the book or Mary writes the book.',
+    'Mary reads the book, and Mary writes the book.',
+    'Mary reads the book. and Mary writes the book.',
+    'Mary reads the book and Mary writes the book and Mary grades the exam.',
+    'Mary reads the book and Mary must write the book.',
+  ]) {
+    const result = compile({ sourceText, englishBundle });
+    assert.notEqual(result.status, 'admitted', sourceText);
+    assert.deepEqual([result.readings, result.sourceBindings, result.signCellsAdmitted, result.executableEffects], [[], null, [], []]);
+  }
+  assert.deepEqual(project({
+    reading: { sourceText: 'Mary reads and writes the book.', englishBundle },
+  }).candidates, []);
+});
+
+test('opposite conjuncts retain original occurrences and produce only unwitnessed coordinates', () => {
+  const reading = { sourceText: 'Mary read the book and Mary did not read the book.', englishBundle };
+  const { left, right } = compile(reading).sourceBindings;
+  const bindings = [left, right].map(clause => ({
+    subject: { span: clause.subject.sourceSpan, referent: 'person:mary' },
+    predicate: { span: clause.predicate.sourceSpan, referent: 'action:read' },
+    object: { span: clause.object.sourceSpan, referent: 'book:1' },
+  }));
+  const bindingSource = 'fixture:role-annotations';
+  const result = project({ reading, bindings, bindingSource });
+  assert.equal(result.status, 'candidate');
+  assert.deepEqual(result.candidates.map(item => [item.side, item.grammaticalPolarity, item.bindingSource]),
+    [['left', 'affirmative', bindingSource], ['right', 'negative', bindingSource]]);
+  const [a, b] = result.candidates.map(item => item.candidate);
+  assert.ok(sameCell(a, b));
+  for (const candidate of [a, b]) {
+    assert.equal(knowledgeReading(candidate), knowledgeBottom());
+    assert.deepEqual([candidate.for, candidate.against], [[], []]);
+  }
+  assert.deepEqual(result.executableEffects, []);
+  assert.throws(() => project({ reading, bindings: bindings.toReversed(), bindingSource }), /exact admitted source occurrence/);
+});

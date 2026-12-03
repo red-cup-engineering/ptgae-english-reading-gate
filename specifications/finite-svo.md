@@ -97,3 +97,20 @@ single settled speaker relation to the reporting verb. The realizer uses
 the finite realizer for the quoted clause and reproduces the prescribed
 quotation punctuation. This profile leaves attribution and the quoted
 proposition as grammatical candidates, with empty witness and effect lists.
+
+## Coordination
+
+`./coordinated-finite-svo` accepts two complete clauses separated by the
+literal ` and `, with one period at the end. Each clause must independently
+satisfy the finite profile. The complete document must also supply exactly
+those two native role frames and their decided dependency arcs. The output
+keeps left and right ASTs, the conjunction occurrence, and original document
+token IDs and UTF-16 spans for both clauses. The realizer checks the resulting
+full-source roundtrip. Shared-subject reduction, other conjunctions, and more
+than two clauses fall outside this profile.
+
+`projectPtgaeCoordinatedFiniteSignReading` in `./finite-sign-reading` takes
+one exact role-to-referent binding record for each conjunct and its binding
+source locator. It yields two occurrence-labeled, unwitnessed SignCell
+candidates. Equal coordinates can occur twice. The conjunction and individual
+grammatical polarities add no witnesses, evidence, or executable effects.
