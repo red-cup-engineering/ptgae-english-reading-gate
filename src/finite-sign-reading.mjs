@@ -6,7 +6,9 @@ import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four
 import { readRoleReferents } from './context-assay.mjs';
 import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo, compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo, compilePtgaeProgressiveFiniteSvo, compilePtgaeFuturePerfectFiniteSvo, compilePtgaeFutureProgressiveFiniteSvo } from './compile-finite-svo.mjs';
 import { compilePtgaeCoordinatedFiniteSvo, compilePtgaeDisjunctiveFiniteSvo } from './coordinated-finite-svo.mjs';
-import { compilePtgaeReportedFiniteSvo, compilePtgaeReportedCoordinatedFiniteSvo } from './reported-finite-svo.mjs';
+import {
+  compilePtgaeReportedFiniteSvo, compilePtgaeReportedCoordinatedFiniteSvo, compilePtgaeReportedDisjunctiveFiniteSvo,
+} from './reported-finite-svo.mjs';
 
 export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
 export const FUTURE_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.future-perfect-finite-svo-sign.v1';
@@ -15,6 +17,7 @@ export const FUTURE_FINITE_SIGN_READING_PROFILE = 'ptgae.future-finite-svo-sign.
 export const PRESENT_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.present-perfect-finite-svo-sign.v1';
 export const PAST_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.past-perfect-finite-svo-sign.v1';
 export const PROGRESSIVE_FINITE_SIGN_READING_PROFILE = 'ptgae.progressive-finite-svo-sign.v1';
+export const REPORTED_DISJUNCTIVE_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-disjunctive-finite-svo-sign.v1';
 export const REPORTED_COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-coordinated-finite-svo-sign.v1';
 export const DISJUNCTIVE_FINITE_SIGN_READING_PROFILE = 'ptgae.disjunctive-finite-svo-sign.v1';
 export const COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.coordinated-finite-svo-sign.v1';
@@ -95,10 +98,19 @@ function projectCompoundClauses({ reading, bindings, bindingSource }, compile, p
 
 /** Project both quoted conjuncts with document offsets, retaining attribution as grammar. */
 export function projectPtgaeReportedCoordinatedFiniteSignReading({ reading, bindings, bindingSource }) {
-  const grammar = compilePtgaeReportedCoordinatedFiniteSvo(reading);
-  const output = {
-    kind: REPORTED_COORDINATED_FINITE_SIGN_READING_PROFILE, grammar, quotedPropositions: [], executableEffects: [],
-  };
+  return projectReportedClausePair({ reading, bindings, bindingSource }, compilePtgaeReportedCoordinatedFiniteSvo,
+    REPORTED_COORDINATED_FINITE_SIGN_READING_PROFILE);
+}
+
+/** Project both original quoted alternatives with no evidence of either branch or the speech act. */
+export function projectPtgaeReportedDisjunctiveFiniteSignReading({ reading, bindings, bindingSource }) {
+  return projectReportedClausePair({ reading, bindings, bindingSource }, compilePtgaeReportedDisjunctiveFiniteSvo,
+    REPORTED_DISJUNCTIVE_FINITE_SIGN_READING_PROFILE);
+}
+
+function projectReportedClausePair({ reading, bindings, bindingSource }, compile, profile) {
+  const grammar = compile(reading);
+  const output = { kind: profile, grammar, quotedPropositions: [], executableEffects: [] };
   if (grammar.status !== 'admitted') return { ...output, status: 'grammar-withheld' };
   const quotedPropositions = projectClausePair(
     grammar.readings[0].quote, grammar.sourceBindings.embedded, bindings, bindingSource,

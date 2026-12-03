@@ -2,9 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { knowledgeBottom } from '@red-cup-engineering/metrologic/four';
 import { knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
-import { projectPtgaeFiniteSignReading, projectPtgaeReportedFiniteSignReading, projectPtgaeReportedCoordinatedFiniteSignReading } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
+import {
+  projectPtgaeFiniteSignReading, projectPtgaeReportedFiniteSignReading, projectPtgaeReportedCoordinatedFiniteSignReading,
+  projectPtgaeReportedDisjunctiveFiniteSignReading,
+} from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
 import manifest from '@lenticule-science/english-language-algebra/package.json' with { type: 'json' };
-import { compilePtgaeReportedFiniteSvo, realizePtgaeReportedFiniteSvo, compilePtgaeReportedCoordinatedFiniteSvo, realizePtgaeReportedCoordinatedFiniteSvo } from '@red-cup-engineering/ptgae-english-reading-gate/reported-finite-svo';
+import {
+  compilePtgaeReportedFiniteSvo, realizePtgaeReportedFiniteSvo,
+  compilePtgaeReportedCoordinatedFiniteSvo, realizePtgaeReportedCoordinatedFiniteSvo,
+  compilePtgaeReportedDisjunctiveFiniteSvo, realizePtgaeReportedDisjunctiveFiniteSvo,
+} from '@red-cup-engineering/ptgae-english-reading-gate/reported-finite-svo';
 
 const englishBundle = {
   package: manifest.name, version: manifest.version, sourceCommit: process.env.PTGAE_ENGLISH_SOURCE_COMMIT,
@@ -161,5 +168,57 @@ test('a quotation can retain two original clause occurrences and project their u
     const withheld = project({ reading: { ...reading, sourceText: unsupported } });
     assert.equal(withheld.status, 'grammar-withheld');
     assert.deepEqual(withheld.quotedPropositions, []);
+  }
+});
+
+test('direct quoted disjunction binds its exact operator and both lexical frames in the whole document', () => {
+  const sourceText = 'Mary said, “Mary will have written the record or Mary will not be writing the record.”';
+  const reading = { sourceText, sourceRevision: 'fixture:quoted-disjunction', englishBundle };
+  const result = compilePtgaeReportedDisjunctiveFiniteSvo(reading);
+  assert.equal(result.status, 'admitted');
+  assert.equal(result.interpretationAuthority, 'grammatical-attribution-candidate-only');
+  const [ast] = result.readings;
+  assert.equal(ast.kind, 'ptgae.reported-disjunctive-finite-svo-ast.v1');
+  assert.equal(ast.quote.kind, 'ptgae.disjunctive-finite-svo-ast.v1');
+  assert.equal(realizePtgaeReportedDisjunctiveFiniteSvo(ast, { englishBundle }), sourceText);
+  assert.throws(() => realizePtgaeReportedCoordinatedFiniteSvo(ast, { englishBundle }), TypeError);
+  assert.notEqual(compilePtgaeReportedCoordinatedFiniteSvo(reading).status, 'admitted');
+  const { speaker, cue, quote, embedded: { left, right, disjunction } } = result.sourceBindings;
+  assert.equal(sourceText.slice(...disjunction.sourceSpan), 'or');
+  assert.notEqual(left.subject.tokenId, right.subject.tokenId);
+  assert.notDeepEqual(speaker.sourceSpan, left.subject.sourceSpan);
+  assert.equal(sourceText.slice(...result.embeddedSource.sourceSpan), quote.text.slice(1, -1));
+  for (const occurrence of [speaker, cue, quote, disjunction, ...Object.values(left), ...Object.values(right)].filter(Boolean)) {
+    assert.equal(sourceText.slice(...occurrence.sourceSpan), occurrence.text);
+  }
+  const bindings = [left, right].map(clause => Object.fromEntries(['subject', 'predicate', 'object']
+    .map(role => [role, { span: clause[role].sourceSpan, referent: 'fixture:' + role }])));
+  const bindingSource = 'fixture:quoted-alternative-annotations';
+  const project = sourceBindings => projectPtgaeReportedDisjunctiveFiniteSignReading({ reading, bindings: sourceBindings, bindingSource });
+  const projected = project(bindings);
+  assert.equal(projected.status, 'candidate');
+  assert.deepEqual(projected.quotedPropositions.map(({ side, grammaticalPolarity, candidate }) =>
+    [side, grammaticalPolarity, candidate.predicate.aspect, knowledgeReading(candidate)]), [
+    ['left', 'affirmative', 'perfect', knowledgeBottom()],
+    ['right', 'negative', 'progressive', knowledgeBottom()],
+  ]);
+  assert.deepEqual([projected.grammar.truthCharge, projected.grammar.signCellsAdmitted, projected.executableEffects], [null, [], []]);
+  assert.throws(() => project(bindings.toReversed()), /exact admitted source occurrence/);
+  const speakerSubstitution = { ...bindings[0], subject: { ...bindings[0].subject, span: speaker.sourceSpan } };
+  assert.throws(() => project([speakerSubstitution, bindings[1]]), /exact admitted source occurrence/);
+});
+
+test('indirect reports, mixed connectors and incomplete branches have no quoted alternatives', () => {
+  for (const sourceText of [
+    'James said that Mary read the book or Mary wrote the record.',
+    'James said, “Mary read or wrote the record.”',
+    'James said, “Mary read the book or Mary wrote the record and the teacher read the book.”',
+    'James said, “Mary read the book or Mary would write the record.”',
+    'James said, “Mary read the book and Mary wrote the record.”',
+  ]) {
+    const reading = { sourceText, englishBundle };
+    const result = projectPtgaeReportedDisjunctiveFiniteSignReading({ reading });
+    assert.equal(result.status, 'grammar-withheld', sourceText);
+    assert.deepEqual([result.quotedPropositions, result.grammar.readings, result.executableEffects], [[], [], []]);
   }
 });

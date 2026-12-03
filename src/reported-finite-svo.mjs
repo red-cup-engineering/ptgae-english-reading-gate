@@ -4,12 +4,16 @@ import { receiveEnglishReading } from './admit-english-reading.mjs';
 import { isReading, isTruthTop } from '@red-cup-engineering/metrologic/four';
 import { hasFields, readSourceRecord } from '@red-cup-engineering/semiotic-content-address-system';
 import { compileEmbeddedFiniteSvo, realizeEmbeddedFiniteSvo } from './compile-finite-svo.mjs';
-import { compilePtgaeCoordinatedFiniteSvo, realizePtgaeCoordinatedFiniteSvo } from './coordinated-finite-svo.mjs';
+import {
+  compilePtgaeCoordinatedFiniteSvo, realizePtgaeCoordinatedFiniteSvo,
+  compilePtgaeDisjunctiveFiniteSvo, realizePtgaeDisjunctiveFiniteSvo,
+} from './coordinated-finite-svo.mjs';
 import { finiteSourceReceipt } from './finite-source.mjs';
 import { bindClause, bindToken, lexical, matchesSvoArcs, matchesSvoFrame, svoArcs } from './source-bound-svo.mjs';
 
 export const REPORTED_FINITE_SVO_PROFILE = 'ptgae.reported-finite-svo.v1';
 export const REPORTED_COORDINATED_FINITE_SVO_PROFILE = 'ptgae.reported-coordinated-finite-svo.v1';
+export const REPORTED_DISJUNCTIVE_FINITE_SVO_PROFILE = 'ptgae.reported-disjunctive-finite-svo.v1';
 const atomic = {
   profile: REPORTED_FINITE_SVO_PROFILE, astKind: 'ptgae.reported-finite-svo-ast.v1',
   compilationKind: 'ptgae.reported-finite-svo-compilation.v1',
@@ -18,7 +22,14 @@ const atomic = {
 const coordinated = {
   profile: REPORTED_COORDINATED_FINITE_SVO_PROFILE, astKind: 'ptgae.reported-coordinated-finite-svo-ast.v1',
   compilationKind: 'ptgae.reported-coordinated-finite-svo-compilation.v1',
-  compileQuote: compilePtgaeCoordinatedFiniteSvo, realizeQuote: realizePtgaeCoordinatedFiniteSvo, bindQuote: bindCoordinatedQuote,
+  compileQuote: compilePtgaeCoordinatedFiniteSvo, realizeQuote: realizePtgaeCoordinatedFiniteSvo,
+  bindQuote: bindClausePair, connectiveBinding: 'conjunction',
+};
+const disjunctive = {
+  profile: REPORTED_DISJUNCTIVE_FINITE_SVO_PROFILE, astKind: 'ptgae.reported-disjunctive-finite-svo-ast.v1',
+  compilationKind: 'ptgae.reported-disjunctive-finite-svo-compilation.v1',
+  compileQuote: compilePtgaeDisjunctiveFiniteSvo, realizeQuote: realizePtgaeDisjunctiveFiniteSvo,
+  bindQuote: bindClausePair, connectiveBinding: 'disjunction',
 };
 
 function isName(text) {
@@ -51,6 +62,10 @@ export function compilePtgaeReportedFiniteSvo(input = {}) {
 
 export function compilePtgaeReportedCoordinatedFiniteSvo(input = {}) {
   return compile(input, coordinated);
+}
+
+export function compilePtgaeReportedDisjunctiveFiniteSvo(input = {}) {
+  return compile(input, disjunctive);
 }
 
 function compile(input, edition) {
@@ -110,7 +125,7 @@ function compile(input, edition) {
   const quotedWords = words.filter(word => word.sourceSpan?.[0] >= offset && word.sourceSpan[1] < content.sourceSpan[1]);
   const quotedTokenIds = new Set(quotedWords.map(word => word.tokenId));
   const quoteArcs = grammarRelations.filter(arc => quotedTokenIds.has(arc.head) && quotedTokenIds.has(arc.dependent));
-  const rebound = bindQuote(embedded, offset, quotedWords, quoteArcs, roleBindings);
+  const rebound = bindQuote(embedded, offset, quotedWords, quoteArcs, roleBindings, edition.connectiveBinding);
   if (rebound.failure) return fail(...rebound.failure);
 
   return {
@@ -131,16 +146,16 @@ function bindAtomicQuote(embedded, offset, words, arcs, roles) {
   return { bindings: original };
 }
 
-function bindCoordinatedQuote(embedded, offset, words, arcs, roles) {
-  const { conjunction, left, right } = embedded.sourceBindings;
+function bindClausePair(embedded, offset, words, arcs, roles, connectiveBinding) {
+  const { left, right, [connectiveBinding]: connective } = embedded.sourceBindings;
   const original = {
-    conjunction: bindToken(conjunction, offset, words),
+    [connectiveBinding]: bindToken(connective, offset, words),
     left: bindClause({ sourceBindings: left }, offset, words),
     right: bindClause({ sourceBindings: right }, offset, words),
   };
   const sides = [original.left, original.right];
-  if (!original.conjunction || sides.some(clause => Object.values(clause).includes(undefined))) {
-    return { failure: ['unparsed', 'REPORT_SOURCE_SPANS', 'Both quoted conjuncts and the conjunction must match original source tokens'] };
+  if (!original[connectiveBinding] || sides.some(clause => Object.values(clause).includes(undefined))) {
+    return { failure: ['unparsed', 'REPORT_SOURCE_SPANS', 'Both quoted clauses and the connective must match original source tokens'] };
   }
   const [reading] = embedded.readings;
   const expectedArcs = [...svoArcs(original.left, reading.left.aspect), ...svoArcs(original.right, reading.right.aspect)];
@@ -159,6 +174,10 @@ export function realizePtgaeReportedFiniteSvo(input, options) {
 
 export function realizePtgaeReportedCoordinatedFiniteSvo(input, options) {
   return realize(input, options, coordinated);
+}
+
+export function realizePtgaeReportedDisjunctiveFiniteSvo(input, options) {
+  return realize(input, options, disjunctive);
 }
 
 function realize(input, { englishBundle } = {}, edition) {
