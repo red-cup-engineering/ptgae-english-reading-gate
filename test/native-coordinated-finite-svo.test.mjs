@@ -95,3 +95,29 @@ test('mixed-tense coordination retains separate occurrences and SignCell coordin
     assert.deepEqual(refused.readings, []);
   }
 });
+
+test('binds a lowercase definite subject article to the right conjunct as written', () => {
+  const reading = { sourceText: 'Mary will grade the exam and the teacher has read the book.', englishBundle };
+  const result = compile(reading);
+  assert.equal(result.status, 'admitted');
+  const [ast] = result.readings;
+  assert.equal(realize(ast, { englishBundle }), reading.sourceText);
+  const { left, right } = result.sourceBindings;
+  assert.equal(right.subjectDeterminer.text, 'the');
+  assert.equal(reading.sourceText.slice(...right.subjectDeterminer.sourceSpan), 'the');
+  assert.equal(right.auxiliary.text, 'has');
+  const bindings = [left, right].map(clause => Object.fromEntries(['subject', 'predicate', 'object']
+    .map(role => [role, { span: clause[role].sourceSpan, referent: 'fixture:' + role }])));
+  const resultSigns = project({ reading, bindings, bindingSource: 'fixture:right-definite' });
+  assert.equal(resultSigns.status, 'candidate');
+  assert.equal(resultSigns.candidates[1].candidate.predicate.aspect, 'perfect');
+  assert.ok(resultSigns.candidates.every(({ candidate }) => knowledgeReading(candidate) === knowledgeBottom()));
+
+  const legacy = { ...reading, sourceText: reading.sourceText.replace('and the ', 'and The ') };
+  assert.equal(realize(compile(legacy).readings[0], { englishBundle }), legacy.sourceText);
+  for (const sourceText of [
+    reading.sourceText.replace('Mary will grade', 'mary will grade'),
+    reading.sourceText.replace('the teacher has', 'the teacher have'),
+    reading.sourceText.replace('and the teacher', 'and a teacher'),
+  ]) assert.notEqual(compile({ ...reading, sourceText }).status, 'admitted', sourceText);
+});

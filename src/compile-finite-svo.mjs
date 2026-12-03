@@ -40,11 +40,12 @@ const fieldsFor = edition => edition.aspect ? [...astFields, 'aspect'] : astFiel
 
 const node = ({ tokenId, text, sourceSpan }) => ({ tokenId, text, sourceSpan: [...sourceSpan] });
 
-function render(ast) {
+function render(ast, subjectArticle) {
   const subject = ast.subjectKind === 'definite-noun' ? 'the ' + ast.subject : ast.subject;
   const { text } = realizeClause({
     subject, verb: ast.verb, object: 'the ' + ast.object, tense: ast.tense, negated: ast.negated, aspect: ast.aspect,
   });
+  if (subjectArticle === 'the' && ast.subjectKind === 'definite-noun') return text + '.';
   return text[0].toUpperCase() + text.slice(1) + '.';
 }
 
@@ -70,7 +71,7 @@ export function compilePtgaeProgressiveFiniteSvo(input = {}) {
   return compile(input, progressive);
 }
 
-function compile(input, edition) {
+function compile(input, edition, subjectArticle) {
   const { profile, astKind, compilationKind, tenses, construction, aspect } = edition;
   const { sourceText, sourceRevision, englishBundle } = input;
   const output = {
@@ -84,7 +85,7 @@ function compile(input, edition) {
 
   const { received, failure, clause } = checkSourceBoundSvo({
     sourceText, sourceRevision, englishBundle, tagText,
-  }, { finite: true, construction });
+  }, { finite: true, construction, subjectArticle });
   output.source = received.source;
   output.upstream = received.upstream;
   if (failure) {
@@ -116,7 +117,7 @@ function compile(input, edition) {
   // This finite transitive inventory specifies the PTGAE production. The
   // English supplier owns every surface form, including irregular inflection.
   const readings = verbs.flatMap(verb => tenses.map(tense => ({ ...fields, verb, tense })))
-    .filter(ast => render(ast) === sourceText);
+    .filter(ast => render(ast, subjectArticle) === sourceText);
   if (readings.length === 0) {
     return fail('unsupported', 'PROFILE_CANONICAL_FINITE_FORM',
       'The verb form or subject agreement has no canonical realization in this finite profile');
@@ -156,7 +157,7 @@ export function realizePtgaeProgressiveFiniteSvo(input, options) {
   return realize(input, options, progressive);
 }
 
-function realize(input, { englishBundle } = {}, edition) {
+function realize(input, { englishBundle } = {}, edition, subjectArticle) {
   const { astKind, tenses, aspect } = edition;
   const requiredFields = fieldsFor(edition);
   const ast = readSourceRecord(input, 'finite SVO AST');
@@ -165,8 +166,8 @@ function realize(input, { englishBundle } = {}, edition) {
     || ![ast.subject, ast.object].every(word => typeof word === 'string' && lexical.test(word))) {
     throw new TypeError('Expected one typed PTGAE finite-SVO AST');
   }
-  const sourceText = render(ast);
-  const rereading = compile({ sourceText, englishBundle }, edition);
+  const sourceText = render(ast, subjectArticle);
+  const rereading = compile({ sourceText, englishBundle }, edition, subjectArticle);
   if (rereading.status !== 'admitted' || requiredFields.some(key => rereading.readings[0][key] !== ast[key])) {
     throw new RangeError('The English supplier cannot reproduce this PTGAE finite AST uniquely');
   }
@@ -174,21 +175,20 @@ function realize(input, { englishBundle } = {}, edition) {
 }
 
 // Embedding and mixed contexts select among the atomic clause productions.
-export function compileEmbeddedFiniteSvo(input) {
+export function compileEmbeddedFiniteSvo(input, subjectArticle = 'The') {
   // The discriminating prefix selects only the production to try. The
   // selected compiler still requires the full native attestation.
-  if (typeof input.sourceText !== 'string') return compilePtgaeFiniteSvo(input);
-  const words = input.sourceText.split(' ', 4);
-  const auxiliary = words[words[0] === 'The' ? 2 : 1];
-  if (auxiliary === 'will') return compilePtgaeFutureFiniteSvo(input);
-  if (auxiliary === 'has') return compilePtgaePresentPerfectFiniteSvo(input);
-  if (auxiliary === 'had') return compilePtgaePastPerfectFiniteSvo(input);
-  if (auxiliary === 'is' || auxiliary === 'was') return compilePtgaeProgressiveFiniteSvo(input);
-  return compilePtgaeFiniteSvo(input);
+  const words = typeof input.sourceText === 'string' ? input.sourceText.split(' ', 4) : [];
+  const auxiliary = words[words[0] === subjectArticle ? 2 : 1];
+  const edition = new Map([
+    ['will', future], ['has', presentPerfect], ['had', pastPerfect],
+    ['is', progressive], ['was', progressive],
+  ]).get(auxiliary) ?? finite;
+  return compile(input, edition, subjectArticle);
 }
 
-export function realizeEmbeddedFiniteSvo(input, options) {
+export function realizeEmbeddedFiniteSvo(input, options, subjectArticle) {
   const ast = readSourceRecord(input, 'embedded finite SVO AST');
   const edition = [finite, future, presentPerfect, pastPerfect, progressive].find(candidate => candidate.astKind === ast.kind) ?? finite;
-  return realize(ast, options, edition);
+  return realize(ast, options, edition, subjectArticle);
 }

@@ -141,3 +141,8 @@ aspect fall outside this production.
 future tense in its unwitnessed SignCell coordinate. Affirmative and negative
 utterances can concern the same future coordinate. This profile makes no
 prediction, promise or evidence claim.
+
+A definite subject in the right conjunct can begin with lowercase `the`.
+The coordination AST retains that spelling for realization. The original
+capitalized variant still round-trips. Both spellings require the native
+determiner occurrence and the same decided role and dependency checks.
