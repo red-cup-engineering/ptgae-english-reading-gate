@@ -138,3 +138,19 @@ It uses native English reading and realization for a bounded singular SVO
 grammar. Context agreement uses exact SignGraph extensions. The optional
 settlement entry accepts separately authorized native evidence and rules and
 keeps grammar, evidence, authority and effects distinct.
+
+Use `assayPtgaeFutureFiniteContextReading` to compare future readings over
+declared source-bound role overlaps. Use `settlePtgaeFutureFiniteSignReading`
+to admit independently verified witnesses for the future SignCell coordinate.
+Grammatical polarity remains outside the coordinate, and evidence for a
+present or past coordinate cannot settle it.
+
+Finite coordination and direct quotation also accept canonical future
+clauses. Each embedded clause must separately round-trip through its simple
+profile and match the full document's native arcs, role frame, and token
+occurrences.
+
+The separate present-perfect profile accepts `has` with an optional
+`not` and an attested participle, as in `Mary has not written the record.`.
+The AST records present tense and perfect aspect separately. Its SignCell
+projection preserves aspect as part of the predicate coordinate.

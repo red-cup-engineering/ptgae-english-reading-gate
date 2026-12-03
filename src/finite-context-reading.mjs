@@ -1,8 +1,9 @@
 import { cellularSheaf, sheafSourceArray, sheafSourceField } from '@red-cup-engineering/signgraph/cellular-sheaf';
 import { assaySourceBoundContexts } from './context-assay.mjs';
-import { compilePtgaeFiniteSvo } from './compile-finite-svo.mjs';
+import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo } from './compile-finite-svo.mjs';
 
 export const FINITE_CONTEXT_READING_PROFILE = 'ptgae.finite-svo-context.v1';
+export const FUTURE_FINITE_CONTEXT_READING_PROFILE = 'ptgae.future-finite-svo-context.v1';
 const coordinateNames = ['subject', 'predicate', 'object', 'verb', 'tense', 'negated'];
 const roleColumns = new Map([['subject', [0]], ['predicate', [1, 3, 4, 5]], ['object', [2]]]);
 
@@ -51,8 +52,8 @@ function encode(vertices, edges, tuples) {
   };
 }
 
-function compileContext({ sourceText, sourceRevision, englishBundle }) {
-  const compilation = compilePtgaeFiniteSvo({ sourceText, sourceRevision, englishBundle });
+function compileContext(compile, source) {
+  const compilation = compile(source);
   if (compilation.status !== 'admitted') return { ...compilation, predications: [] };
   const [{ verb, tense, negated }] = compilation.readings;
   return {
@@ -66,9 +67,17 @@ function compileContext({ sourceText, sourceRevision, englishBundle }) {
  * identification includes lemma, tense and negation.
  */
 export function assayPtgaeFiniteContextReading(input) {
+  return assay(input, FINITE_CONTEXT_READING_PROFILE, compilePtgaeFiniteSvo);
+}
+
+export function assayPtgaeFutureFiniteContextReading(input) {
+  return assay(input, FUTURE_FINITE_CONTEXT_READING_PROFILE, compilePtgaeFutureFiniteSvo);
+}
+
+function assay(input, profile, compile) {
   return assaySourceBoundContexts(input, {
-    profile: FINITE_CONTEXT_READING_PROFILE,
-    compile: compileContext,
+    profile,
+    compile: source => compileContext(compile, source),
     coordinates: ({ verb, tense, negated }) => [verb, tense, negated],
     projectOverlap,
     encode,

@@ -91,3 +91,28 @@ test('withheld attribution produces no quoted proposition', () => {
   assert.equal(result.quotedProposition, null);
   assert.deepEqual(result.executableEffects, []);
 });
+
+test('a future quotation binds the original document tokens and supplies no testimony', () => {
+  const reading = { sourceText: 'Mary said, “Mary will not grade the exam.”', englishBundle };
+  const result = compilePtgaeReportedFiniteSvo(reading);
+  assert.equal(result.status, 'admitted');
+  const [ast] = result.readings;
+  assert.deepEqual([ast.quote.tense, ast.quote.negated], ['future', true]);
+  assert.equal(realizePtgaeReportedFiniteSvo(ast, { englishBundle }), reading.sourceText);
+  const { embedded, speaker } = result.sourceBindings;
+  assert.deepEqual([embedded.subject.tokenId, embedded.auxiliary.tokenId, embedded.predicate.tokenId], ['0:2', '0:3', '0:5']);
+  const binding = Object.fromEntries(['subject', 'predicate', 'object'].map(role =>
+    [role, { span: embedded[role].sourceSpan, referent: 'fixture:' + role }]));
+  const bindingSource = 'fixture:report-annotation';
+  const projected = projectPtgaeReportedFiniteSignReading({ reading, binding, bindingSource });
+  assert.equal(projected.quotedProposition.candidate.predicate.tense, 'future');
+  assert.equal(knowledgeReading(projected.quotedProposition.candidate), knowledgeBottom());
+  assert.throws(() => projectPtgaeReportedFiniteSignReading({
+    reading, binding: { ...binding, subject: { ...binding.subject, span: speaker.sourceSpan } }, bindingSource,
+  }), /exact admitted source occurrence/);
+  for (const quote of ['Mary might grade the exam.', 'Mary will have graded the exam.', 'Mary will grades the exam.']) {
+    const refused = compilePtgaeReportedFiniteSvo({ ...reading, sourceText: 'Mary said, “' + quote + '”' });
+    assert.notEqual(refused.status, 'admitted');
+    assert.deepEqual(refused.readings, []);
+  }
+});

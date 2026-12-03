@@ -4,12 +4,13 @@ import { admitRules } from '@red-cup-engineering/signchain/rules';
 import { settleCells } from '@red-cup-engineering/signcraft/settle';
 import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four';
 import { readRoleReferents } from './context-assay.mjs';
-import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo } from './compile-finite-svo.mjs';
+import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo, compilePtgaePresentPerfectFiniteSvo } from './compile-finite-svo.mjs';
 import { compilePtgaeCoordinatedFiniteSvo } from './coordinated-finite-svo.mjs';
 import { compilePtgaeReportedFiniteSvo } from './reported-finite-svo.mjs';
 
 export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
 export const FUTURE_FINITE_SIGN_READING_PROFILE = 'ptgae.future-finite-svo-sign.v1';
+export const PRESENT_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.present-perfect-finite-svo-sign.v1';
 export const COORDINATED_FINITE_SIGN_READING_PROFILE = 'ptgae.coordinated-finite-svo-sign.v1';
 export const REPORTED_FINITE_SIGN_READING_PROFILE = 'ptgae.reported-finite-svo-sign.v1';
 
@@ -18,9 +19,11 @@ function projectBoundClause(ast, sourceBindings, binding, bindingSource) {
     throw new TypeError('A source locator for the role binding is required');
   }
   const [subject, relation, object] = readRoleReferents(binding, sourceBindings);
-  const { verb, tense, negated } = ast;
+  const { verb, tense, negated, aspect } = ast;
+  const predicate = aspect ? { kind: 'ptgae.aspectual-predicate.v1', relation, verb, tense, aspect }
+    : { kind: 'ptgae.finite-predicate.v1', relation, verb, tense };
   return {
-    bindingSource, candidate: cell(subject, { kind: 'ptgae.finite-predicate.v1', relation, verb, tense }, object),
+    bindingSource, candidate: cell(subject, predicate, object),
     grammaticalPolarity: negated ? 'negative' : 'affirmative',
   };
 }
@@ -36,6 +39,10 @@ export function projectPtgaeFiniteSignReading(source) {
 
 export function projectPtgaeFutureFiniteSignReading(source) {
   return projectSimpleClause(source, compilePtgaeFutureFiniteSvo, FUTURE_FINITE_SIGN_READING_PROFILE);
+}
+
+export function projectPtgaePresentPerfectFiniteSignReading(source) {
+  return projectSimpleClause(source, compilePtgaePresentPerfectFiniteSvo, PRESENT_PERFECT_FINITE_SIGN_READING_PROFILE);
 }
 
 function projectSimpleClause({ reading, binding, bindingSource }, compile, profile) {
@@ -77,8 +84,16 @@ export function projectPtgaeReportedFiniteSignReading({ reading, binding, bindin
  * any independently issued testimony or rule before native closure runs.
  * The candidate contributes a coordinate with both witness lanes empty.
  */
-export function settlePtgaeFiniteSignReading({ evidence = [], rules = [], verifyAuthority, ...source }) {
-  const projection = projectPtgaeFiniteSignReading(source);
+export function settlePtgaeFiniteSignReading(input) {
+  return settle(input, projectPtgaeFiniteSignReading);
+}
+
+export function settlePtgaeFutureFiniteSignReading(input) {
+  return settle(input, projectPtgaeFutureFiniteSignReading);
+}
+
+function settle({ evidence = [], rules = [], verifyAuthority, ...source }, project) {
+  const projection = project(source);
   const output = { ...projection, settlement: null, authorizationRef: null, observation: null, executableEffects: [] };
   if (projection.status !== 'candidate') return output;
 

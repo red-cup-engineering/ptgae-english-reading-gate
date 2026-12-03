@@ -30,7 +30,33 @@ export function matchesSvoArcs(grammarRelations, expected) {
       && isReading(arc.parserValue, 'knowledge') && isTruthTop(arc.parserValue)).length === 1);
 }
 
-export function checkSourceBoundSvo(input, { finite = false, future = false } = {}) {
+export function bindClause(clause, offset, words) {
+  return Object.fromEntries(Object.entries(clause.sourceBindings).map(([role, binding]) => {
+    if (binding === null) return [role, null];
+    const [start, end] = binding.sourceSpan.map(position => position + offset);
+    const original = words.find(word => word.text === binding.text
+      && word.sourceSpan?.[0] === start && word.sourceSpan[1] === end);
+    return [role, original ? { tokenId: original.tokenId, text: original.text, sourceSpan: [start, end] } : undefined];
+  }));
+}
+
+export function matchesSvoFrame(roleBindings, { subject, predicate, object }) {
+  return roleBindings.filter(({ status, bindings }) => status === 'source-bound'
+    && bindings.agent?.tokenId === subject.tokenId && bindings.verb?.tokenId === predicate.tokenId
+    && bindings.patient?.tokenId === object.tokenId
+    && ['instrument', 'recipient', 'location'].every(role => bindings[role] == null)).length === 1;
+}
+
+const finiteProductions = {
+  simple: { prefixLengths: [0, 2], auxiliaries: ['does', 'did'],
+    message: 'Use a subject, one finite verb or does/did not plus a base verb, then the definite object' },
+  future: { prefixLengths: [1, 2], auxiliaries: ['will'],
+    message: 'Use a subject, will with optional not, a base verb, then the definite object' },
+  perfect: { prefixLengths: [1, 2], auxiliaries: ['has'],
+    message: 'Use a subject, has with optional not, a past participle, then the definite object' },
+};
+
+export function checkSourceBoundSvo(input, { finite = false, construction = 'simple' } = {}) {
   const received = consumeEnglishAlgebra(input);
   const fail = (status, code, message) => ({ received, failure: { status, diagnostics: [{ code, message }] } });
   if (received.status !== 'candidate') {
@@ -69,17 +95,14 @@ export function checkSourceBoundSvo(input, { finite = false, future = false } = 
   const subject = words[subjectIndex];
   const [predicate, objectDeterminer, object] = words.slice(-3);
   const prefix = words.slice(subjectIndex + 1, -3);
-  if (finite && (words.length < subjectIndex + 4 || !(future ? [1, 2] : [0, 2]).includes(prefix.length))) {
-    return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', future
-      ? 'Use a subject, will with optional not, a base verb, then the definite object'
-      : 'Use a subject, one finite verb or does/did not plus a base verb, then the definite object');
+  const production = finiteProductions[construction];
+  if (finite && (words.length < subjectIndex + 4 || !production.prefixLengths.includes(prefix.length))) {
+    return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', production.message);
   }
   const [auxiliary = null, negator = null] = prefix;
-  if (auxiliary && (!(future ? ['will'] : ['does', 'did']).includes(auxiliary.text) || !hasTag(auxiliary, 'aux')
+  if (auxiliary && (!production.auxiliaries.includes(auxiliary.text) || !hasTag(auxiliary, 'aux')
     || (negator && (negator.text !== 'not' || !hasTag(negator, 'neg'))))) {
-    return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', future
-      ? 'The future profile supports only will and will not before a base verb'
-      : 'The finite profile supports only does not and did not before a base verb');
+    return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', production.message);
   }
   if (!(hasTag(subject, 'noun') && hasTag(predicate, 'verb') && hasTag(objectDeterminer, 'det')
     && hasTag(object, 'noun') && (!subjectDeterminer || hasTag(subjectDeterminer, 'det')))) {

@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import manifest from '@lenticule-science/english-language-algebra/package.json' with { type: 'json' };
 import { knowledgeBottom } from '@red-cup-engineering/metrologic/four';
-import { knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
+import { cell, knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
 import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo as compile, realizePtgaeFutureFiniteSvo as realize } from '@red-cup-engineering/ptgae-english-reading-gate/finite-svo';
-import { projectPtgaeFiniteSignReading, projectPtgaeFutureFiniteSignReading as project } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
+import { projectPtgaeFiniteSignReading, projectPtgaeFutureFiniteSignReading as project, settlePtgaeFutureFiniteSignReading as settle } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
+
+import { assayPtgaeFutureFiniteContextReading as assay } from '@red-cup-engineering/ptgae-english-reading-gate/finite-context-reading';
 
 const englishBundle = {
   package: manifest.name, version: manifest.version, sourceCommit: process.env.PTGAE_ENGLISH_SOURCE_COMMIT,
@@ -62,4 +64,62 @@ test('future polarity shares an unwitnessed coordinate and tense distinguishes i
   assert.ok(!sameCell(affirmative.candidate, past.candidate));
   assert.equal(knowledgeReading(negative.candidate), knowledgeBottom());
   assert.deepEqual([negative.candidate.for, negative.candidate.against], [[], []]);
+});
+
+function annotation(sourceText) {
+  const reading = { sourceText, sourceRevision: 'fixture:forecast', englishBundle };
+  const { sourceBindings } = compile(reading);
+  const binding = Object.fromEntries(['subject', 'predicate', 'object'].map(role =>
+    [role, { span: sourceBindings[role].sourceSpan, referent: 'fixture:' + role }]));
+  return { reading, binding, bindingSource: 'fixture:annotation' };
+}
+
+test('future contexts preserve exact role restrictions and polarity disagreement', () => {
+  const chart = (rightText, roles) => {
+    const contexts = ['Mary will grade the exam.', rightText].map((text, index) => {
+      const { reading, binding, bindingSource } = annotation(text);
+      return { ...reading, id: 'voice-' + index, alternatives: [binding], bindingSource };
+    });
+    const overlaps = [{ from: 'voice-0', to: 'voice-1', sourceRef: 'fixture:overlap', roles }];
+    return { contexts, overlaps, englishBundle };
+  };
+  const compatible = assay(chart('The teacher will grade the test.', ['predicate']));
+  assert.equal(compatible.status, 'compatible');
+  assert.deepEqual(compatible.coordinateCodes.tense, ['future']);
+  assert.equal(assay(chart('Mary will not grade the exam.', ['predicate'])).status, 'obstructed');
+  assert.equal(assay(chart('Mary will not grade the exam.', ['subject'])).status, 'compatible');
+
+  const swapped = chart('Mary will not grade the exam.', ['predicate']);
+  swapped.contexts[1].alternatives[0].predicate.span = [5, 9];
+  assert.throws(() => assay(swapped), /exact admitted source occurrence/);
+});
+
+test('future settlement charges only independently authorized matching witnesses', () => {
+  const annotated = annotation('Mary will not grade the exam.');
+  const { candidate } = project(annotated);
+  const evidenceFor = predicate => cell(candidate.subject, predicate, candidate.object, {
+    for: [{ source: 'fixture:independent-review' }],
+  });
+  const evidence = [evidenceFor(candidate.predicate)];
+  assert.equal(settle({ ...annotated, evidence }).status, 'authority-withheld');
+  const verifyAuthority = input => {
+    assert.equal(input.candidate.predicate.tense, 'future');
+    assert.equal(input.grammaticalPolarity, 'negative');
+    assert.equal(input.source.sourceRevision, 'fixture:forecast');
+    assert.equal(input.bindingSource, 'fixture:annotation');
+    assert.ok(Object.isFrozen(input.evidence));
+    return 'fixture:authorization';
+  };
+  const result = settle({ ...annotated, evidence, verifyAuthority });
+  assert.equal(result.status, 'settled');
+  assert.equal(result.observation.value, 'potential');
+  assert.equal(result.observation.opposingWitnesses.length, 0);
+  assert.deepEqual(result.executableEffects, []);
+
+  const pastEvidence = [evidenceFor({ ...candidate.predicate, tense: 'past' })];
+  const mismatch = settle({ ...annotated, evidence: pastEvidence, verifyAuthority });
+  assert.equal(mismatch.observation.value, knowledgeBottom());
+  assert.equal(settle(annotated).observation.value, knowledgeBottom());
+  assert.equal(settle({ reading: { ...annotated.reading, sourceText: 'Mary might grade the exam.' }, verifyAuthority })
+    .status, 'grammar-withheld');
 });
