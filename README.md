@@ -65,3 +65,60 @@ The direct-adapter tests verify invocation, response anchoring and refusal of an
 This package now exports `./direct-svo` with `compilePtgaeDirectSvo({sourceText, sourceRevision, englishBundle, tagText})` and `realizePtgaeDirectSvo(compilation)`. The compiler consumes this gate's returned source-bound tokens, role bindings, and grammatical arcs, then admits only the bounded canonical SVO pattern specified in [the PTGAE fragment contract](../../docs/ptgae-direct-svo-fragment-v0.md). It requires settled grammar observations, complete source coverage, unique token occurrences, and matching `nsubj`/`dobj`/`det` roles. It never invents semantics, world evidence, or authority. The realizer reconstructs only the exact admitted surface.
 
 The focused local regression suite includes 35 synthetic upstream-shaped cases; these do not authenticate or execute the upstream package. A grammar/role result labeled `admitted` is syntactic and source-scoped, not a factual or logical proof.
+
+### Compare direct-SVO readings across contexts
+
+`@red-cup-engineering/ptgae-english-reading-gate/context-reading` exports
+`assayPtgaeContextReading({ contexts, overlaps, englishBundle, tagText })`.
+It runs the existing direct-SVO compiler on each exact input before comparing
+caller-supplied referent bindings. Each context has these fields:
+
+- `id`, `sourceText`, `sourceRevision` and a `bindingSource` locator.
+- `alternatives`, an array of complete `{ subject, predicate, object }` tuples.
+  Each role gives `{ span: [start, end], referent }`. The span must match the
+  original admitted role's half-open UTF-16 occurrence. Supply an empty
+  array when the source has no referent bindings.
+
+Each overlap gives `{ from, to, sourceRef }`. The endpoints are distinct
+context IDs. Supply each pair once and include every context in at least one
+pair. The declaration should mean that both readings must agree on the complete
+typed tuple. The caller supplies the interpretation and authority of each
+locator and referent identity. Surface word equality supplies no coreference
+and different surface words can bind to the same referent.
+
+For example, two copies of “The teacher graded the exam.” can bind their
+subject at `[4, 11]`, predicate at `[12, 18]` and object at `[23, 27]`.
+A shared teacher, grading event and exam lift to an exact section. Changing
+only one exam identifier yields an obstruction involving that overlap and both
+binding sources. A source that offers two complete tuples contributes two
+separate branches. A source with no tuple contributes no observed coordinate.
+
+| Status | Result |
+| --- | --- |
+| `compatible` | Exactly one complete assignment has an exact global extension. |
+| `obstructed` | Every assignment has an exact incompatibility certificate. |
+| `ambiguous` | Multiple complete assignments extend. |
+| `incomplete` | An assignment can extend and at least one context supplied no binding. |
+| `grammar-withheld` | A source did not pass the direct-SVO compiler. See its grammar diagnostics. |
+| `not-evaluated` | The number of possible assignments exceeded the 32-branch bound. |
+
+Each context is one vertex of a SignGraph constant cellular sheaf. Each overlap
+has two identity restrictions to its rational edge stalk. On each branch an
+observed vertex receives the one-based integer code for a source tuple in
+`tuples`, ordered subject, predicate, object. Codes serve as equality labels.
+Their differences, distances and averages have no interpretive meaning. The
+assay calls SignGraph's exact rational extension and retains its source
+equations and obstruction certificates. Match an edge equation's `edge` to
+the returned overlap `id`; observation equations carry a JSON source tuple
+`[contextId, textSha256, sourceRevision, bindingSource, alternativeIndex]`.
+All calculations are exact and use no numerical tolerance. In an incomplete
+branch, the solver's particular extension and free directions certify the
+equations only. A value at an unobserved vertex supplies no new source binding.
+
+The profile supports two to eight contexts and compares explicit whole-SPO
+bindings. It leaves parser ambiguity to the upstream gate and preserves
+ambiguity among supplied referent tuples. Truth charge stays null, and the
+receipt carries empty SignCell and executable-effect lists. For an obstruction,
+check the cited overlap and both binding sources. For incomplete readings,
+add a source-bound binding. For a withheld grammar, consult the original
+compiler diagnostics.
