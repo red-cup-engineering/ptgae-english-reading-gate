@@ -9,6 +9,12 @@ export const FINITE_SVO_PROFILE = 'ptgae.finite-svo.v1';
 export const FUTURE_FINITE_SVO_PROFILE = 'ptgae.future-finite-svo.v1';
 export const PRESENT_PERFECT_FINITE_SVO_PROFILE = 'ptgae.present-perfect-finite-svo.v1';
 export const PAST_PERFECT_FINITE_SVO_PROFILE = 'ptgae.past-perfect-finite-svo.v1';
+export const PROGRESSIVE_FINITE_SVO_PROFILE = 'ptgae.progressive-finite-svo.v1';
+const progressive = {
+  profile: PROGRESSIVE_FINITE_SVO_PROFILE, astKind: 'ptgae.progressive-finite-svo-ast.v1',
+  compilationKind: 'ptgae.progressive-finite-svo-compilation.v1',
+  tenses: ['present', 'past'], aspect: 'progressive', construction: 'progressive',
+};
 const astFields = ['kind', 'subjectKind', 'subject', 'object', 'negated', 'verb', 'tense'];
 const verbs = ['build', 'grade', 'read', 'see', 'write'];
 const finite = {
@@ -60,6 +66,10 @@ export function compilePtgaePastPerfectFiniteSvo(input = {}) {
   return compile(input, pastPerfect);
 }
 
+export function compilePtgaeProgressiveFiniteSvo(input = {}) {
+  return compile(input, progressive);
+}
+
 function compile(input, edition) {
   const { profile, astKind, compilationKind, tenses, construction, aspect } = edition;
   const { sourceText, sourceRevision, englishBundle } = input;
@@ -95,6 +105,9 @@ function compile(input, edition) {
   }
   if (aspect === 'perfect' && !predicate.features.some(feature => ['perfect', 'past'].includes(feature))) {
     return fail('unsupported', 'PROFILE_PERFECT_PARTICIPLE', 'The lexical predicate requires native past-participle evidence');
+  }
+  if (aspect === 'progressive' && !predicate.features.includes('nonfin')) {
+    return fail('unsupported', 'PROFILE_PROGRESSIVE_PARTICIPLE', 'The lexical predicate requires native present-participle evidence');
   }
   const fields = {
     kind: astKind, subjectKind: subjectDeterminer ? 'definite-noun' : 'proper-name',
@@ -139,6 +152,10 @@ export function realizePtgaePastPerfectFiniteSvo(input, options) {
   return realize(input, options, pastPerfect);
 }
 
+export function realizePtgaeProgressiveFiniteSvo(input, options) {
+  return realize(input, options, progressive);
+}
+
 function realize(input, { englishBundle } = {}, edition) {
   const { astKind, tenses, aspect } = edition;
   const requiredFields = fieldsFor(edition);
@@ -166,11 +183,12 @@ export function compileEmbeddedFiniteSvo(input) {
   if (auxiliary === 'will') return compilePtgaeFutureFiniteSvo(input);
   if (auxiliary === 'has') return compilePtgaePresentPerfectFiniteSvo(input);
   if (auxiliary === 'had') return compilePtgaePastPerfectFiniteSvo(input);
+  if (auxiliary === 'is' || auxiliary === 'was') return compilePtgaeProgressiveFiniteSvo(input);
   return compilePtgaeFiniteSvo(input);
 }
 
 export function realizeEmbeddedFiniteSvo(input, options) {
   const ast = readSourceRecord(input, 'embedded finite SVO AST');
-  const edition = [finite, future, presentPerfect, pastPerfect].find(candidate => candidate.astKind === ast.kind) ?? finite;
+  const edition = [finite, future, presentPerfect, pastPerfect, progressive].find(candidate => candidate.astKind === ast.kind) ?? finite;
   return realize(ast, options, edition);
 }
