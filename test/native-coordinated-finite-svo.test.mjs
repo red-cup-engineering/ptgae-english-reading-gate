@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import manifest from '@lenticule-science/english-language-algebra/package.json' with { type: 'json' };
-import { knowledgeBottom } from '@red-cup-engineering/metrologic/four';
-import { knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
+import { knowledgeBottom, knowledgeTop } from '@red-cup-engineering/metrologic/four';
+import { address, cell, knowledgeReading, sameCell } from '@red-cup-engineering/signcell';
 import { compilePtgaeCoordinatedFiniteSvo as compile, realizePtgaeCoordinatedFiniteSvo as realize } from '@red-cup-engineering/ptgae-english-reading-gate/coordinated-finite-svo';
-import { projectPtgaeCoordinatedFiniteSignReading as project } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
+import { rule } from '@red-cup-engineering/signchain/rules';
+import { settlementAdmits } from '@red-cup-engineering/signcraft/settle';
+import { projectPtgaeCoordinatedFiniteSignReading as project, settlePtgaeCoordinatedFiniteSignReading as settle } from '@red-cup-engineering/ptgae-english-reading-gate/finite-sign-reading';
 
 const englishBundle = {
   package: manifest.name, version: manifest.version, sourceCommit: process.env.PTGAE_ENGLISH_SOURCE_COMMIT,
@@ -120,4 +122,76 @@ test('binds a lowercase definite subject article to the right conjunct as writte
     reading.sourceText.replace('the teacher has', 'the teacher have'),
     reading.sourceText.replace('and the teacher', 'and a teacher'),
   ]) assert.notEqual(compile({ ...reading, sourceText }).status, 'admitted', sourceText);
+});
+
+function settlementSource(sourceText) {
+  const reading = { sourceText, sourceRevision: 'fixture:settlement', englishBundle };
+  const { left, right } = compile(reading).sourceBindings;
+  const bindings = [left, right].map(clause => Object.fromEntries(['subject', 'predicate', 'object']
+    .map(role => [role, { span: clause[role].sourceSpan, referent: 'fixture:' + role }])));
+  return { reading, bindings, bindingSource: 'fixture:annotated-coordination' };
+}
+
+test('settles a repeated coordinate once while preserving both original occurrences', () => {
+  const source = settlementSource('Mary read the book and Mary did not read the book.');
+  const { candidates: [{ candidate }] } = project(source);
+  const evidence = [cell(candidate.subject, candidate.predicate, candidate.object, {
+    for: [{ source: 'fixture:reading-record' }],
+    against: [{ source: 'fixture:correction' }],
+  })];
+  const bottom = settle(source);
+  assert.equal(bottom.authorizationRef, null);
+  assert.deepEqual(bottom.observations.map(({ value }) => value), [knowledgeBottom(), knowledgeBottom()]);
+  assert.equal(bottom.settlement.settled.length, 1);
+  assert.ok(settlementAdmits(structuredClone(bottom.settlement)).admitted);
+
+  const withheld = settle({ ...source, evidence });
+  assert.deepEqual([withheld.status, withheld.settlement, withheld.observations], ['authority-withheld', null, []]);
+  let authorizations = 0;
+  const result = settle({ ...source, evidence, verifyAuthority(input) {
+    authorizations += 1;
+    assert.ok(Object.isFrozen(input.sourceBindings.right.predicate.sourceSpan));
+    assert.deepEqual(input.sourceBindings.right.predicate.sourceSpan, source.bindings[1].predicate.span);
+    assert.notDeepEqual(input.sourceBindings.left.predicate.sourceSpan, input.sourceBindings.right.predicate.sourceSpan);
+    assert.deepEqual(input.occurrences.map(({ grammaticalPolarity }) => grammaticalPolarity), ['affirmative', 'negative']);
+    assert.equal(input.occurrences.every(({ candidate }) => knowledgeReading(candidate) === knowledgeBottom()), true);
+    assert.equal(input.source.sourceRevision, 'fixture:settlement');
+    assert.equal(input.evidence[0].against[0].source, 'fixture:correction');
+    return 'fixture:approved-testimony';
+  } });
+  assert.equal(authorizations, 1);
+  assert.equal(result.status, 'settled');
+  assert.equal(result.authorizationRef, 'fixture:approved-testimony');
+  assert.equal(result.settlement.settled.length, 1);
+  assert.deepEqual(result.observations.map(({ side, value, supportingWitnesses, opposingWitnesses }) =>
+    [side, value, supportingWitnesses[0].source, opposingWitnesses[0].source]), [
+    ['left', knowledgeTop(), 'fixture:reading-record', 'fixture:correction'],
+    ['right', knowledgeTop(), 'fixture:reading-record', 'fixture:correction'],
+  ]);
+  assert.ok(settlementAdmits(structuredClone(result.settlement)).admitted);
+  assert.deepEqual(result.executableEffects, []);
+});
+
+test('a native rule can connect distinct conjunct coordinates only with an independent premise', () => {
+  const source = settlementSource('Mary read the book and Mary will not read the book.');
+  const [past, future] = project(source).candidates.map(({ candidate }) => candidate);
+  const bridge = rule('independent-schedule-policy', [{ cell: past, atLeast: 'potential' }], {
+    cell: future, reading: 'potential',
+  });
+  const reviewedPast = cell(past.subject, past.predicate, past.object, { for: [{ source: 'fixture:review' }] });
+  const verifyAuthority = () => 'fixture:rule-review';
+  const noProof = settle({ ...source, rules: [bridge], verifyAuthority });
+  assert.deepEqual(noProof.observations.map(({ value }) => value), [knowledgeBottom(), knowledgeBottom()]);
+  const onlyPast = settle({ ...source, evidence: [reviewedPast], verifyAuthority });
+  assert.deepEqual(onlyPast.observations.map(({ value }) => value), ['potential', knowledgeBottom()]);
+  const result = settle({ ...source, evidence: [reviewedPast], rules: [bridge], verifyAuthority });
+  assert.deepEqual(result.observations.map(({ value }) => value), ['potential', 'potential']);
+  assert.deepEqual(result.observations[1].supportingWitnesses[0].from, [address(past)]);
+  assert.match(result.observations[1].supportingWitnesses[0].ruleId, /^ni:/u);
+  assert.deepEqual(result.observations[1].opposingWitnesses, []);
+  assert.ok(settlementAdmits(structuredClone(result.settlement)).admitted);
+
+  const wrongSource = { ...source.reading, expectedSourceSha256: '0'.repeat(64) };
+  const invalid = settle({ ...source, reading: wrongSource, rules: [bridge], verifyAuthority: assert.fail });
+  assert.deepEqual([invalid.status, invalid.observations, invalid.settlement], ['grammar-withheld', [], null]);
 });
