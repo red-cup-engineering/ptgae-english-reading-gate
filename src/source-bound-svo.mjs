@@ -61,7 +61,7 @@ const finiteProductions = {
     message: 'Use a subject, had with optional not, a past participle, then the definite object' },
 };
 
-export function checkSourceBoundSvo(input, { finite = false, construction = 'simple' } = {}) {
+export function checkSourceBoundSvo(input, { finite = false, construction = 'simple', subjectArticle = 'The' } = {}) {
   const received = consumeEnglishAlgebra(input);
   const fail = (status, code, message) => ({ received, failure: { status, diagnostics: [{ code, message }] } });
   if (received.status !== 'candidate') {
@@ -95,7 +95,7 @@ export function checkSourceBoundSvo(input, { finite = false, construction = 'sim
     }
     cursor += word.text.length + 1;
   }
-  const subjectIndex = finite ? Number(words[0]?.text === 'The') : words.length - 4;
+  const subjectIndex = finite ? Number(words[0]?.text === subjectArticle) : words.length - 4;
   const subjectDeterminer = subjectIndex === 1 ? words[0] : null;
   const subject = words[subjectIndex];
   const [predicate, objectDeterminer, object] = words.slice(-3);
@@ -113,8 +113,8 @@ export function checkSourceBoundSvo(input, { finite = false, construction = 'sim
     && hasTag(object, 'noun') && (!subjectDeterminer || hasTag(subjectDeterminer, 'det')))) {
     return fail('unsupported', 'PROFILE_POS', 'The English tags do not witness direct SVO noun, verb and determiner positions');
   }
-  if (!/^\p{Lu}/u.test(words[0].text) || objectDeterminer.text !== 'the'
-    || (subjectDeterminer && subjectDeterminer.text !== 'The')) {
+  if ((!subjectDeterminer && !/^\p{Lu}/u.test(words[0].text)) || objectDeterminer.text !== 'the'
+    || (subjectDeterminer && subjectDeterminer.text !== subjectArticle)) {
     return fail('unsupported', 'PROFILE_DETERMINERS',
       'Use a capitalized proper subject or The + noun, and the + object noun');
   }

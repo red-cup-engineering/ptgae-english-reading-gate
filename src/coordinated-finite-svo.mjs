@@ -23,8 +23,11 @@ export function compilePtgaeCoordinatedFiniteSvo(input = {}) {
   if (parts.length !== 2 || parts[0].endsWith('.') || !parts[1].endsWith('.')) {
     return fail('unsupported', 'COORDINATION_SURFACE', 'Use two finite clauses joined by one literal and with one final period');
   }
-  const clauses = [parts[0] + '.', parts[1]].map(clauseText =>
-    compileEmbeddedFiniteSvo({ sourceText: clauseText, englishBundle }));
+  const lowercaseRightArticle = parts[1].startsWith('the ');
+  const clauses = [
+    compileEmbeddedFiniteSvo({ sourceText: parts[0] + '.', englishBundle }),
+    compileEmbeddedFiniteSvo({ sourceText: parts[1], englishBundle }, lowercaseRightArticle ? 'the' : 'The'),
+  ];
   const withheld = clauses.findIndex(clause => clause.status !== 'admitted');
   if (withheld !== -1) {
     const { status, diagnostics } = clauses[withheld];
@@ -54,7 +57,10 @@ export function compilePtgaeCoordinatedFiniteSvo(input = {}) {
   }
 
   return {
-    ...output, status: 'admitted', readings: [{ kind: astKind, left: clauses[0].readings[0], right: clauses[1].readings[0] }],
+    ...output, status: 'admitted', readings: [{
+      kind: astKind, left: clauses[0].readings[0], right: clauses[1].readings[0],
+      ...(lowercaseRightArticle ? { rightArticle: 'the' } : {}),
+    }],
     sourceBindings: {
       conjunction: { tokenId: conjunction.tokenId, text: conjunction.text, sourceSpan: [...conjunction.sourceSpan] },
       left: conjuncts[0], right: conjuncts[1],
@@ -64,13 +70,17 @@ export function compilePtgaeCoordinatedFiniteSvo(input = {}) {
 
 export function realizePtgaeCoordinatedFiniteSvo(input, { englishBundle } = {}) {
   const ast = readSourceRecord(input, 'coordinated finite SVO AST');
-  if (!hasFields(ast, ['kind', 'left', 'right']) || ast.kind !== astKind) {
+  const fields = ['kind', 'left', 'right'];
+  if (Object.hasOwn(ast, 'rightArticle')) fields.push('rightArticle');
+  if (!hasFields(ast, fields) || ast.kind !== astKind
+    || (fields.includes('rightArticle') && ast.rightArticle !== 'the')) {
     throw new TypeError('Expected one typed PTGAE finite coordination');
   }
   const left = realizeEmbeddedFiniteSvo(ast.left, { englishBundle });
-  const right = realizeEmbeddedFiniteSvo(ast.right, { englishBundle });
+  const right = realizeEmbeddedFiniteSvo(ast.right, { englishBundle }, ast.rightArticle);
   const sourceText = left.slice(0, -1) + separator + right;
-  if (compilePtgaeCoordinatedFiniteSvo({ sourceText, englishBundle }).status !== 'admitted') {
+  const rereading = compilePtgaeCoordinatedFiniteSvo({ sourceText, englishBundle });
+  if (rereading.status !== 'admitted' || rereading.readings[0].rightArticle !== ast.rightArticle) {
     throw new RangeError('The English supplier cannot reproduce these coordinated clauses uniquely');
   }
   return sourceText;
