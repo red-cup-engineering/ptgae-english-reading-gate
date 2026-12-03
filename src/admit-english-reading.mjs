@@ -85,14 +85,31 @@ export function receiveEnglishReading({ sourceText, sourceRevision = null, engli
         : findWord(sentence.text, word.text, localCursor);
       if (localAt < 0) {
         diagnostics.push(REFUSAL(native ? 'NATIVE_WORD_SPAN_INVALID' : 'WORD_SPAN_NOT_FOUND', `word ${i}:${j} lacks an exact source token`));
-        words.push({ tokenId: `${i}:${j}`, text: word.text, sourceSpan: null, tags: word.tags ?? [] });
+        words.push({ tokenId: `${i}:${j}`, text: word.text, sourceSpan: null, tags: word.tags ?? [], features: word.feats ?? [] });
       } else {
         localCursor = localAt + word.text.length;
-        words.push({ tokenId: `${i}:${j}`, text: word.text, sourceSpan: [start + localAt, start + localCursor], tags: word.tags ?? [] });
+        words.push({ tokenId: `${i}:${j}`, text: word.text, sourceSpan: [start + localAt, start + localCursor], tags: word.tags ?? [], features: word.feats ?? [] });
       }
     }
     const byText = new Map();
     for (const w of words) byText.set(w.text, [...(byText.get(w.text) ?? []), w]);
+    const occurrences = sentence.occurrences;
+    const hasOccurrences = Object.hasOwn(sentence, 'occurrences');
+    const occurrenceMap = hasOccurrences && native && occurrences?.kind === 'communicating.source-occurrences.v1'
+      && Array.isArray(occurrences.arcs) && occurrences.arcs.length === sentence.arcs.length
+      && Array.isArray(occurrences.roles) && occurrences.roles.length === sentence.roles.length;
+    if (hasOccurrences && !occurrenceMap) {
+      diagnostics.push(REFUSAL('INVALID_OCCURRENCE_MAP', `sentence ${i} has an invalid native occurrence map`));
+    }
+    const resolve = (spelling, index) => {
+      if (!hasOccurrences) {
+        const matches = byText.get(spelling) ?? [];
+        return matches.length === 1 && matches[0].sourceSpan !== null ? matches[0] : null;
+      }
+      if (!occurrenceMap || !Number.isSafeInteger(index) || index < 0 || index >= words.length) return null;
+      const word = words[index];
+      return word.text === spelling && word.sourceSpan !== null ? word : null;
+    };
     const grammarRelations = [];
     for (let j = 0; j < sentence.arcs.length; j++) {
       const arc = sentence.arcs[j];
@@ -100,16 +117,17 @@ export function receiveEnglishReading({ sourceText, sourceRevision = null, engli
         diagnostics.push(REFUSAL('MALFORMED_RELATION', `arc ${i}:${j} lacks relation/head/dependent`));
         continue;
       }
-      const heads = byText.get(arc.head) ?? [];
-      const dependents = byText.get(arc.dependent) ?? [];
-      const unique = heads.length === 1 && dependents.length === 1
-        && heads[0].sourceSpan !== null && dependents[0].sourceSpan !== null;
-      if (!unique) {
-        diagnostics.push(REFUSAL('AMBIGUOUS_RELATION_REFERENT', `arc ${i}:${j} cannot uniquely identify source token instances`));
+      const positions = occurrenceMap ? occurrences.arcs[j] : null;
+      const validPair = Array.isArray(positions) && positions.length === 2;
+      const head = resolve(arc.head, validPair ? positions[0] : undefined);
+      const dependent = resolve(arc.dependent, validPair ? positions[1] : undefined);
+      if (!head || !dependent) {
+        diagnostics.push(REFUSAL(hasOccurrences ? 'INVALID_ARC_OCCURRENCE' : 'AMBIGUOUS_RELATION_REFERENT',
+          `arc ${i}:${j} cannot uniquely identify source token instances`));
       }
       grammarRelations.push({ kind: 'english.grammatical-candidate', rel: arc.rel,
-        head: unique ? heads[0].tokenId : null,
-        dependent: unique ? dependents[0].tokenId : null,
+        head: head && dependent ? head.tokenId : null,
+        dependent: head && dependent ? dependent.tokenId : null,
         parserStatus: arc.status ?? null, parserValue: arc.value ?? null, evidenceForWorldClaim: false });
     }
     if (grammarRelations.length === 0) diagnostics.push(REFUSAL('NO_GRAMMATICAL_RELATIONS', `sentence ${i} has no licensed dependency relations`));
@@ -124,6 +142,14 @@ export function receiveEnglishReading({ sourceText, sourceRevision = null, engli
         return { frameIndex, status: 'unresolved', bindings };
       }
       const supported = ['verb', 'agent', 'patient', 'instrument', 'recipient', 'location'];
+      const roleOccurrences = occurrenceMap ? occurrences.roles[frameIndex] : null;
+      if (hasOccurrences && (!roleOccurrences || typeof roleOccurrences !== 'object'
+        || Array.isArray(roleOccurrences) || Object.keys(roleOccurrences).some(key => !supported.includes(key))
+        || supported.some(key => (frame[key] ?? null) === null
+          ? (roleOccurrences[key] ?? null) !== null : !Object.hasOwn(roleOccurrences, key)))) {
+        diagnostics.push(REFUSAL('INVALID_ROLE_OCCURRENCE', `role frame ${i}:${frameIndex} has an invalid occurrence map`));
+        unresolved = true;
+      }
       if (!nonempty(frame.verb)) {
         diagnostics.push(REFUSAL('ROLE_PREDICATE_MISSING',
           'role frame ' + i + ':' + frameIndex + ' lacks a source verb'));
@@ -145,20 +171,20 @@ export function receiveEnglishReading({ sourceText, sourceRevision = null, engli
           unresolved = true;
           continue;
         }
-        const matches = byText.get(frame[key]) ?? [];
-        const unique = matches.length === 1 && matches[0].sourceSpan !== null;
-        if (!unique) {
-          diagnostics.push(REFUSAL('UNRESOLVED_ROLE_REFERENT',
+        const word = resolve(frame[key], roleOccurrences?.[key]);
+        if (!word) {
+          diagnostics.push(REFUSAL(hasOccurrences ? 'INVALID_ROLE_OCCURRENCE' : 'UNRESOLVED_ROLE_REFERENT',
             'role ' + i + ':' + frameIndex + ':' + key + ' cannot identify one token occurrence'));
         }
-        bindings[key] = unique
-          ? { tokenId: matches[0].tokenId, sourceSpan: [...matches[0].sourceSpan] }
+        bindings[key] = word
+          ? { tokenId: word.tokenId, sourceSpan: [...word.sourceSpan] }
           : null;
-        if (!unique) unresolved = true;
+        if (!word) unresolved = true;
       }
       return { frameIndex, status: unresolved ? 'unresolved' : 'source-bound', bindings };
     });
     sentences.push({ sourceSpan: [start, start + sentence.text.length], sourceBinding: native ? 'native-exact' : 'legacy-source-match', words, grammarRelations,
+      ...(occurrenceMap ? { occurrenceBinding: occurrences.kind } : {}),
       roleCandidates: structuredClone(sentence.roles), roleBindings,
       cohomology: structuredClone(sentence.cohomology ?? null) });
   }

@@ -128,3 +128,13 @@ Run `npm run test:native-english` with the installed English peer and
 `PTGAE_ENGLISH_SOURCE_COMMIT` set to the corresponding source commit to
 exercise its actual tagger through the public export. The caller verifies
 that the source commit identifies the installed peer.
+
+## Finite present, past and negation
+
+The [finite SVO profile](specifications/finite-svo.md) exports
+`./finite-svo`, `./finite-context-reading`, `./finite-sign-reading` and
+`./reported-finite-svo`.
+It uses native English reading and realization for a bounded singular SVO
+grammar. Context agreement uses exact SignGraph extensions. The optional
+settlement entry accepts separately authorized native evidence and rules and
+keeps grammar, evidence, authority and effects distinct.
