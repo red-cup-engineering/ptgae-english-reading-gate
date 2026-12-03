@@ -15,6 +15,21 @@ function hasTag(word, tag) {
   return Array.isArray(word?.tags) && word.tags.includes(tag);
 }
 
+export function svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary }) {
+  return [
+    ['nsubj', predicate, subject], ['dobj', predicate, object], ['det', object, objectDeterminer],
+    ...(subjectDeterminer ? [['det', subject, subjectDeterminer]] : []),
+    ...(auxiliary ? [['nsubj', auxiliary, subject], ['dobj', auxiliary, object]] : []),
+  ];
+}
+
+export function matchesSvoArcs(grammarRelations, expected) {
+  return grammarRelations.length === expected.length && expected.every(([rel, head, dependent]) =>
+    grammarRelations.filter(arc => arc.rel === rel && arc.head === head.tokenId
+      && arc.dependent === dependent.tokenId && arc.parserStatus === 'decided'
+      && isReading(arc.parserValue, 'knowledge') && isTruthTop(arc.parserValue)).length === 1);
+}
+
 export function checkSourceBoundSvo(input, { finite = false } = {}) {
   const received = consumeEnglishAlgebra(input);
   const fail = (status, code, message) => ({ received, failure: { status, diagnostics: [{ code, message }] } });
@@ -89,15 +104,7 @@ export function checkSourceBoundSvo(input, { finite = false } = {}) {
   if (['instrument', 'recipient', 'location'].some(key => bindings[key] != null)) {
     return fail('unsupported', 'PROFILE_ADJUNCT', 'This PTGAE edition allows no instrument, recipient or location complements');
   }
-  const expected = [
-    ['nsubj', predicate, subject], ['dobj', predicate, object], ['det', object, objectDeterminer],
-    ...(subjectDeterminer ? [['det', subject, subjectDeterminer]] : []),
-    ...(auxiliary ? [['nsubj', auxiliary, subject], ['dobj', auxiliary, object]] : []),
-  ];
-  if (grammarRelations.length !== expected.length || expected.some(([rel, head, dependent]) =>
-    grammarRelations.filter(arc => arc.rel === rel && arc.head === head.tokenId
-      && arc.dependent === dependent.tokenId && arc.parserStatus === 'decided'
-      && isReading(arc.parserValue, 'knowledge') && isTruthTop(arc.parserValue)).length !== 1)) {
+  if (!matchesSvoArcs(grammarRelations, svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary }))) {
     return fail('unsupported', 'PROFILE_ARCS',
       'Decided, positive-only English nsubj, dobj and det observations must match the production exactly');
   }
