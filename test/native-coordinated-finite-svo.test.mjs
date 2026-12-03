@@ -70,3 +70,28 @@ test('opposite conjuncts retain original occurrences and produce only unwitnesse
   assert.deepEqual(result.executableEffects, []);
   assert.throws(() => project({ reading, bindings: bindings.toReversed(), bindingSource }), /exact admitted source occurrence/);
 });
+
+test('mixed-tense coordination retains separate occurrences and SignCell coordinates', () => {
+  const sourceText = 'Mary read the book and Mary will not read the book.';
+  const reading = { sourceText, englishBundle };
+  const result = compile(reading);
+  assert.equal(result.status, 'admitted');
+  const [ast] = result.readings;
+  assert.deepEqual([ast.left.tense, ast.right.tense, ast.right.negated], ['past', 'future', true]);
+  assert.equal(realize(ast, { englishBundle }), sourceText);
+  const { left, right } = result.sourceBindings;
+  assert.equal(left.auxiliary, null);
+  assert.equal(right.auxiliary.text, 'will');
+  assert.notEqual(left.predicate.tokenId, right.predicate.tokenId);
+  const bindings = [left, right].map(clause => Object.fromEntries(['subject', 'predicate', 'object']
+    .map(role => [role, { span: clause[role].sourceSpan, referent: 'fixture:' + role }])));
+  const projected = project({ reading, bindings, bindingSource: 'fixture:mixed-annotation' });
+  assert.deepEqual(projected.candidates.map(({ candidate }) => candidate.predicate.tense), ['past', 'future']);
+  assert.ok(!sameCell(projected.candidates[0].candidate, projected.candidates[1].candidate));
+  assert.ok(projected.candidates.every(({ candidate }) => knowledgeReading(candidate) === knowledgeBottom()));
+  for (const second of ['Mary will reads the book.', 'Mary might read the book.', 'Mary will have read the book.']) {
+    const refused = compile({ ...reading, sourceText: 'Mary read the book and ' + second });
+    assert.notEqual(refused.status, 'admitted');
+    assert.deepEqual(refused.readings, []);
+  }
+});
