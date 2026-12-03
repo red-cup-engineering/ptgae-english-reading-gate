@@ -114,3 +114,14 @@ one exact role-to-referent binding record for each conjunct and its binding
 source locator. It yields two occurrence-labeled, unwitnessed SignCell
 candidates. Equal coordinates can occur twice. The conjunction and individual
 grammatical polarities add no witnesses, evidence, or executable effects.
+
+## SignCell projection of direct quotation
+
+`projectPtgaeReportedFiniteSignReading` in `./finite-sign-reading`
+takes explicit subject, predicate and object referents for the embedded
+clause. Each binding must use the occurrence span in the original reporting
+document. The output carries the complete attribution and quoted-source
+receipts, plus an unwitnessed coordinate for the quoted proposition.
+The speaker's name supplies no embedded referent, source authorization
+or witness. A directly stated clause and a quoted clause can concern the same
+coordinate when their separately supplied referents, verb and tense agree.
