@@ -169,3 +169,11 @@ and a native present participle. The lexical participle owns the argument
 dependencies. The auxiliary retains its original occurrence in standalone
 clauses, coordination, and quotation. The mixed assay compares progressive
 aspect with simple and perfect aspect.
+
+`settlePtgaeCoordinatedFiniteSignReading` reparses the original coordination,
+then admits an independently authorized evidence and rule family into one
+SignCraft closure. The authorization input includes both source occurrences,
+their polarity and exact document bindings. The output reports each side
+separately even when both sides identify the same cell. Neither an affirmative
+nor a negative conjunct contributes a witness, and the pair contributes no
+witness for a compound assertion.

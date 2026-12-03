@@ -132,11 +132,44 @@ export function settlePtgaeProgressiveFiniteSignReading(input) {
   return settle(input, projectPtgaeProgressiveFiniteSignReading);
 }
 
-function settle({ evidence = [], rules = [], verifyAuthority, ...source }, project) {
+/** Settle both occurrences against one authorized family of independent evidence. */
+export function settlePtgaeCoordinatedFiniteSignReading(input) {
+  const { evidence, rules, verifyAuthority, ...source } = input;
+  const projection = projectPtgaeCoordinatedFiniteSignReading(source);
+  const output = { ...projection, settlement: null, authorizationRef: null, observations: [] };
+  if (projection.status !== 'candidate') return output;
+
+  const { candidates, grammar } = projection;
+  const closure = closeEvidence({ evidence, rules, verifyAuthority }, candidates.map(item => item.candidate), {
+    source: grammar.source,
+    englishBundle: grammar.upstream,
+    sourceBindings: grammar.sourceBindings,
+    occurrences: candidates,
+  });
+  if (closure.status !== 'settled') return { ...output, ...closure };
+  const observations = candidates.map(({ side, candidate }) => ({
+    side, ...observe(closure.settlement, candidate),
+  }));
+  return { ...output, ...closure, observations };
+}
+
+function settle({ evidence, rules, verifyAuthority, ...source }, project) {
   const projection = project(source);
   const output = { ...projection, settlement: null, authorizationRef: null, observation: null, executableEffects: [] };
   if (projection.status !== 'candidate') return output;
 
+  const closure = closeEvidence({ evidence, rules, verifyAuthority }, [projection.candidate], {
+    source: projection.grammar.source,
+    englishBundle: projection.grammar.upstream,
+    bindingSource: projection.bindingSource,
+    candidate: projection.candidate,
+    grammaticalPolarity: projection.grammaticalPolarity,
+  });
+  if (closure.status !== 'settled') return { ...output, ...closure };
+  return { ...output, ...closure, observation: observe(closure.settlement, projection.candidate) };
+}
+
+function closeEvidence({ evidence = [], rules = [], verifyAuthority }, candidates, authorizationScope) {
   const seed = admitCellSequence(evidence, { maxItems: 32, maxWitnesses: 32 });
   if (seed.some(at => !measured(at) || (at.for.length === 0 && at.against.length === 0))) {
     throw new TypeError('Settlement evidence must contain native witnesses matching its reading');
@@ -147,28 +180,21 @@ function settle({ evidence = [], rules = [], verifyAuthority, ...source }, proje
     throw new TypeError('A PTGAE rule requires between one and 32 independently witnessed premises');
   }
 
+  let authorizationRef = null;
   if (seed.length || admittedRules.length) {
-    if (typeof verifyAuthority !== 'function') return { ...output, status: 'authority-withheld' };
-    const authorityInput = retainedCarrier({
-      source: projection.grammar.source,
-      englishBundle: projection.grammar.upstream,
-      bindingSource: projection.bindingSource,
-      candidate: projection.candidate,
-      grammaticalPolarity: projection.grammaticalPolarity,
-      evidence: seed, rules: admittedRules,
-    });
-    const authorizationRef = verifyAuthority(authorityInput);
+    if (typeof verifyAuthority !== 'function') return { status: 'authority-withheld' };
+    const authorityInput = retainedCarrier({ ...authorizationScope, evidence: seed, rules: admittedRules });
+    authorizationRef = verifyAuthority(authorityInput);
     if (typeof authorizationRef !== 'string' || !authorizationRef.trim() || authorizationRef.length > 256) {
-      return { ...output, status: 'authority-withheld' };
+      return { status: 'authority-withheld' };
     }
-    output.authorizationRef = authorizationRef;
   }
 
-  output.settlement = settleCells([projection.candidate, ...seed], admittedRules);
-  const found = output.settlement.settled.find(at => sameCell(at, projection.candidate));
+  return { status: 'settled', authorizationRef, settlement: settleCells([...candidates, ...seed], admittedRules) };
+}
+
+function observe(settlement, candidate) {
+  const found = settlement.settled.find(at => sameCell(at, candidate));
   const at = admitCell(found);
-  output.observation = {
-    value: knowledgeReading(at), supportingWitnesses: at.for, opposingWitnesses: at.against,
-  };
-  return { ...output, status: 'settled' };
+  return { value: knowledgeReading(at), supportingWitnesses: at.for, opposingWitnesses: at.against };
 }
