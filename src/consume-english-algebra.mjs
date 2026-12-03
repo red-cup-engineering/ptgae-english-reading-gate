@@ -10,7 +10,7 @@ export function consumeEnglishAlgebra({ sourceText, sourceRevision = null, engli
   if (typeof tagText !== 'function') {
     throw new TypeError('English algebra tagText must be a verified caller-supplied function');
   }
-  const reading = tagText(sourceText);
+  const reading = tagText(sourceText, { sourceOccurrences: true });
   if (reading && typeof reading.then === 'function') {
     throw new TypeError('English algebra tagText must return a synchronous reading, not a Promise');
   }

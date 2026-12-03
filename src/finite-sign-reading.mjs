@@ -1,0 +1,76 @@
+import { admitCell, admitCellSequence, cell, knowledgeReading, measured, sameCell } from '@red-cup-engineering/signcell';
+import { readSourceArray, retainedCarrier } from '@red-cup-engineering/semiotic-content-address-system';
+import { admitRules } from '@red-cup-engineering/signchain/rules';
+import { settleCells } from '@red-cup-engineering/signcraft/settle';
+import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four';
+import { readRoleReferents } from './context-assay.mjs';
+import { compilePtgaeFiniteSvo } from './compile-finite-svo.mjs';
+
+export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
+
+/**
+ * Construct a native, unwitnessed SignCell coordinate from an admitted clause
+ * and separately supplied referents. Polarity describes the grammar outside
+ * the coordinate. Opposite utterances can therefore concern the same cell.
+ */
+export function projectPtgaeFiniteSignReading({ reading, binding, bindingSource }) {
+  const grammar = compilePtgaeFiniteSvo(reading);
+  const result = { kind: FINITE_SIGN_READING_PROFILE, grammar, candidate: null, bindingSource: null };
+  if (grammar.status !== 'admitted') return { ...result, status: 'grammar-withheld' };
+  if (typeof bindingSource !== 'string' || !bindingSource.trim() || bindingSource.length > 256) {
+    throw new TypeError('A source locator for the role binding is required');
+  }
+  const [subject, relation, object] = readRoleReferents(binding, grammar.sourceBindings);
+  const [{ verb, tense, negated }] = grammar.readings;
+  return {
+    ...result, status: 'candidate', bindingSource,
+    candidate: cell(subject, { kind: 'ptgae.finite-predicate.v1', relation, verb, tense }, object),
+    grammaticalPolarity: negated ? 'negative' : 'affirmative',
+  };
+}
+
+/**
+ * Project again from original grammar. The caller-owned verifier must admit
+ * any independently issued testimony or rule before native closure runs.
+ * The candidate contributes a coordinate with both witness lanes empty.
+ */
+export function settlePtgaeFiniteSignReading({ evidence = [], rules = [], verifyAuthority, ...source }) {
+  const projection = projectPtgaeFiniteSignReading(source);
+  const output = { ...projection, settlement: null, authorizationRef: null, observation: null, executableEffects: [] };
+  if (projection.status !== 'candidate') return output;
+
+  const seed = admitCellSequence(evidence, { maxItems: 32, maxWitnesses: 32 });
+  if (seed.some(at => !measured(at) || (at.for.length === 0 && at.against.length === 0))) {
+    throw new TypeError('Settlement evidence must contain native witnesses matching its reading');
+  }
+  const admittedRules = admitRules(readSourceArray(rules, 'PTGAE rule family', 32));
+  if (admittedRules.some(rule => rule.antecedent.length === 0 || rule.antecedent.length > 32
+    || rule.antecedent.some(({ atLeast }) => readingAs('knowledge', atLeast) === knowledgeBottom()))) {
+    throw new TypeError('A PTGAE rule requires between one and 32 independently witnessed premises');
+  }
+
+  if (seed.length || admittedRules.length) {
+    if (typeof verifyAuthority !== 'function') return { ...output, status: 'authority-withheld' };
+    const authorityInput = retainedCarrier({
+      source: projection.grammar.source,
+      englishBundle: projection.grammar.upstream,
+      bindingSource: projection.bindingSource,
+      candidate: projection.candidate,
+      grammaticalPolarity: projection.grammaticalPolarity,
+      evidence: seed, rules: admittedRules,
+    });
+    const authorizationRef = verifyAuthority(authorityInput);
+    if (typeof authorizationRef !== 'string' || !authorizationRef.trim() || authorizationRef.length > 256) {
+      return { ...output, status: 'authority-withheld' };
+    }
+    output.authorizationRef = authorizationRef;
+  }
+
+  output.settlement = settleCells([projection.candidate, ...seed], admittedRules);
+  const found = output.settlement.settled.find(at => sameCell(at, projection.candidate));
+  const at = admitCell(found);
+  output.observation = {
+    value: knowledgeReading(at), supportingWitnesses: at.for, opposingWitnesses: at.against,
+  };
+  return { ...output, status: 'settled' };
+}
