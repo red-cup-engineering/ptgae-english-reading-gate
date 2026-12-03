@@ -11,7 +11,11 @@ import {
 import {
   compilePtgaeReportedCoordinatedFiniteSvo as compileReport, realizePtgaeReportedCoordinatedFiniteSvo as realizeReport,
 } from '@red-cup-engineering/ptgae-english-reading-gate/reported-finite-svo';
-import { assayPtgaeMixedFiniteContextReading as assay } from '@red-cup-engineering/ptgae-english-reading-gate/finite-context-reading';
+import {
+  assayPtgaeMixedFiniteContextReading as assay,
+  assayPtgaeFuturePerfectFiniteContextReading as assayPerfect,
+  assayPtgaeFutureProgressiveFiniteContextReading as assayProgressive,
+} from '@red-cup-engineering/ptgae-english-reading-gate/finite-context-reading';
 import {
   projectPtgaeFuturePerfectFiniteSignReading as projectPerfect, projectPtgaeFutureProgressiveFiniteSignReading as projectProgressive,
   projectPtgaeReportedCoordinatedFiniteSignReading as projectReport, settlePtgaeFuturePerfectFiniteSignReading as settlePerfect,
@@ -114,6 +118,19 @@ test('mixed restricted overlaps compare future aspects across the selected roles
   const predicates = compare(['predicate']);
   assert.equal(predicates.status, 'obstructed');
   assert.equal(predicates.truthCharge, null);
+  const input = {
+    englishBundle, contexts,
+    overlaps: [{ from: 'perfect', to: 'progressive', roles: ['subject', 'object'], sourceRef: 'fixture:declared-overlap' }],
+  };
+  for (const [assaySingleAspect, kind] of [
+    [assayPerfect, 'ptgae.future-perfect-finite-svo-context.v1'],
+    [assayProgressive, 'ptgae.future-progressive-finite-svo-context.v1'],
+  ]) {
+    const result = assaySingleAspect(input);
+    assert.equal(result.kind, kind);
+    assert.equal(result.status, 'grammar-withheld');
+    assert.deepEqual([result.truthCharge, result.signCellsAdmitted, result.executableEffects], [null, [], []]);
+  }
 });
 
 test('future aspect is part of settlement identity and grammatical negation never charges a lane', () => {
