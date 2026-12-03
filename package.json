@@ -28,6 +28,7 @@
     "@red-cup-engineering/signgraph": "^0.11.1 || 0.11.1-dev.0"
   },
   "scripts": {
-    "test": "node --test test/context-reading.test.mjs"
+    "test": "node --test test/context-reading.test.mjs",
+    "test:native-english": "node --test test/native-english-context.test.mjs"
   }
 }

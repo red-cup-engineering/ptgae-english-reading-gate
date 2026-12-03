@@ -122,3 +122,9 @@ receipt carries empty SignCell and executable-effect lists. For an obstruction,
 check the cited overlap and both binding sources. For incomplete readings,
 add a source-bound binding. For a withheld grammar, consult the original
 compiler diagnostics.
+
+Run `npm test` for the exact compatibility tests with supplied grammar fixtures.
+Run `npm run test:native-english` with the installed English peer and
+`PTGAE_ENGLISH_SOURCE_COMMIT` set to the corresponding source commit to
+exercise its actual tagger through the public export. The caller verifies
+that the source commit identifies the installed peer.
