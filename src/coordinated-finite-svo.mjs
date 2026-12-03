@@ -46,7 +46,7 @@ export function compilePtgaeCoordinatedFiniteSvo(input = {}) {
   if (!conjunction || conjuncts.some(clause => Object.values(clause).includes(undefined))) {
     return fail('unparsed', 'COORDINATION_SOURCE_SPANS', 'All role spans and the conjunction must match original source tokens');
   }
-  if (!matchesSvoArcs(grammarRelations, conjuncts.flatMap(svoArcs))) {
+  if (!matchesSvoArcs(grammarRelations, conjuncts.flatMap((clause, index) => svoArcs(clause, clauses[index].readings[0].aspect)))) {
     return fail('unsupported', 'COORDINATION_ARCS', 'The full document must attest exactly the two clauses’ decided dependency arcs');
   }
   if (roleBindings.length !== 2 || conjuncts.some(clause => !matchesSvoFrame(roleBindings, clause))) {

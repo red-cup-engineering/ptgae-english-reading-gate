@@ -163,3 +163,9 @@ can embed both perfect profiles and retain the original auxiliary occurrence.
 The mixed finite context assay selects the original atomic grammar profile
 for each passage. Predicate overlaps compare lemma, tense, aspect and
 negation. Subject- and object-only overlaps compare only their selected roles.
+
+The progressive profile accepts singular `is` or `was` with optional `not`
+and a native present participle. The lexical participle owns the argument
+dependencies. The auxiliary retains its original occurrence in standalone
+clauses, coordination, and quotation. The mixed assay compares progressive
+aspect with simple and perfect aspect.

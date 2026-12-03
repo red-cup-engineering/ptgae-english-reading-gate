@@ -15,11 +15,12 @@ function hasTag(word, tag) {
   return Array.isArray(word?.tags) && word.tags.includes(tag);
 }
 
-export function svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary }) {
+// The native grammar assigns progressive roles to the participle alone.
+export function svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary }, aspect) {
   return [
     ['nsubj', predicate, subject], ['dobj', predicate, object], ['det', object, objectDeterminer],
     ...(subjectDeterminer ? [['det', subject, subjectDeterminer]] : []),
-    ...(auxiliary ? [['nsubj', auxiliary, subject], ['dobj', auxiliary, object]] : []),
+    ...(auxiliary && aspect !== 'progressive' ? [['nsubj', auxiliary, subject], ['dobj', auxiliary, object]] : []),
   ];
 }
 
@@ -48,6 +49,8 @@ export function matchesSvoFrame(roleBindings, { subject, predicate, object }) {
 }
 
 const finiteProductions = {
+  progressive: { prefixLengths: [1, 2], auxiliaries: ['is', 'was'], auxiliaryTag: 'cop', aspect: 'progressive',
+    message: 'Use a subject, is or was with optional not, a present participle, then the definite object' },
   simple: { prefixLengths: [0, 2], auxiliaries: ['does', 'did'],
     message: 'Use a subject, one finite verb or does/did not plus a base verb, then the definite object' },
   future: { prefixLengths: [1, 2], auxiliaries: ['will'],
@@ -102,7 +105,7 @@ export function checkSourceBoundSvo(input, { finite = false, construction = 'sim
     return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', production.message);
   }
   const [auxiliary = null, negator = null] = prefix;
-  if (auxiliary && (!production.auxiliaries.includes(auxiliary.text) || !hasTag(auxiliary, 'aux')
+  if (auxiliary && (!production.auxiliaries.includes(auxiliary.text) || !hasTag(auxiliary, production.auxiliaryTag ?? 'aux')
     || (negator && (negator.text !== 'not' || !hasTag(negator, 'neg'))))) {
     return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', production.message);
   }
@@ -127,7 +130,7 @@ export function checkSourceBoundSvo(input, { finite = false, construction = 'sim
   if (['instrument', 'recipient', 'location'].some(key => bindings[key] != null)) {
     return fail('unsupported', 'PROFILE_ADJUNCT', 'This PTGAE edition allows no instrument, recipient or location complements');
   }
-  if (!matchesSvoArcs(grammarRelations, svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary }))) {
+  if (!matchesSvoArcs(grammarRelations, svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary }, production.aspect))) {
     return fail('unsupported', 'PROFILE_ARCS',
       'Decided, positive-only English nsubj, dobj and det observations must match the production exactly');
   }

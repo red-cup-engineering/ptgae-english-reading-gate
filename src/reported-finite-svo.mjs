@@ -95,7 +95,7 @@ export function compilePtgaeReportedFiniteSvo(input = {}) {
     .filter(word => word.sourceSpan?.[0] >= offset && word.sourceSpan[1] < content.sourceSpan[1])
     .map(word => word.tokenId));
   const quoteArcs = grammarRelations.filter(arc => quotedTokenIds.has(arc.head) && quotedTokenIds.has(arc.dependent));
-  if (!matchesSvoArcs(quoteArcs, svoArcs(original)) || !matchesSvoFrame(roleBindings, original)) {
+  if (!matchesSvoArcs(quoteArcs, svoArcs(original, embedded.readings[0].aspect)) || !matchesSvoFrame(roleBindings, original)) {
     return fail('unsupported', 'REPORT_EMBEDDED_GRAMMAR', 'The full document must attest the quoted clause dependency arcs and role frame');
   }
   output.sourceBindings = { speaker, cue, quote: content, embedded: original };
