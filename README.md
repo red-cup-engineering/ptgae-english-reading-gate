@@ -184,3 +184,10 @@ The disjunction has its own AST and retains the original connective and each
 clause's native role occurrences. `projectPtgaeDisjunctiveFiniteSignReading`
 returns the two unwitnessed alternatives. It supplies no choice of branch or
 assertion of exclusive or inclusive truth.
+
+The future-perfect and future-progressive profiles accept `will`, optional
+`not`, and `have` or `be` with its attested participle. Both auxiliary
+occurrences retain document offsets through coordination and quotation. The
+mixed context assay compares future aspect on predicate overlaps. SignCell
+settlement retains aspect as part of the coordinate and receives testimony
+through the same authority check as the other finite profiles.

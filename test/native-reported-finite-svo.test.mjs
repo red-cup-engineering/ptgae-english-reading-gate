@@ -110,7 +110,7 @@ test('a future quotation binds the original document tokens and supplies no test
   assert.throws(() => projectPtgaeReportedFiniteSignReading({
     reading, binding: { ...binding, subject: { ...binding.subject, span: speaker.sourceSpan } }, bindingSource,
   }), /exact admitted source occurrence/);
-  for (const quote of ['Mary might grade the exam.', 'Mary will have graded the exam.', 'Mary will grades the exam.']) {
+  for (const quote of ['Mary might grade the exam.', 'Mary will have grade the exam.', 'Mary will grades the exam.']) {
     const refused = compilePtgaeReportedFiniteSvo({ ...reading, sourceText: 'Mary said, “' + quote + '”' });
     assert.notEqual(refused.status, 'admitted');
     assert.deepEqual(refused.readings, []);

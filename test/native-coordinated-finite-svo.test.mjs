@@ -93,7 +93,7 @@ test('mixed-tense coordination retains separate occurrences and SignCell coordin
   assert.deepEqual(projected.candidates.map(({ candidate }) => candidate.predicate.tense), ['past', 'future']);
   assert.ok(!sameCell(projected.candidates[0].candidate, projected.candidates[1].candidate));
   assert.ok(projected.candidates.every(({ candidate }) => knowledgeReading(candidate) === knowledgeBottom()));
-  for (const second of ['Mary will reads the book.', 'Mary might read the book.', 'Mary will have read the book.']) {
+  for (const second of ['Mary will reads the book.', 'Mary might read the book.', 'Mary will have reads the book.']) {
     const refused = compile({ ...reading, sourceText: 'Mary read the book and ' + second });
     assert.notEqual(refused.status, 'admitted');
     assert.deepEqual(refused.readings, []);
