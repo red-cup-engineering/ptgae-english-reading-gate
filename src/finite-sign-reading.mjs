@@ -4,11 +4,13 @@ import { admitRules } from '@red-cup-engineering/signchain/rules';
 import { settleCells } from '@red-cup-engineering/signcraft/settle';
 import { knowledgeBottom, readingAs } from '@red-cup-engineering/metrologic/four';
 import { readRoleReferents } from './context-assay.mjs';
-import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo, compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo, compilePtgaeProgressiveFiniteSvo } from './compile-finite-svo.mjs';
+import { compilePtgaeFiniteSvo, compilePtgaeFutureFiniteSvo, compilePtgaePresentPerfectFiniteSvo, compilePtgaePastPerfectFiniteSvo, compilePtgaeProgressiveFiniteSvo, compilePtgaeFuturePerfectFiniteSvo, compilePtgaeFutureProgressiveFiniteSvo } from './compile-finite-svo.mjs';
 import { compilePtgaeCoordinatedFiniteSvo, compilePtgaeDisjunctiveFiniteSvo } from './coordinated-finite-svo.mjs';
 import { compilePtgaeReportedFiniteSvo, compilePtgaeReportedCoordinatedFiniteSvo } from './reported-finite-svo.mjs';
 
 export const FINITE_SIGN_READING_PROFILE = 'ptgae.finite-svo-sign.v1';
+export const FUTURE_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.future-perfect-finite-svo-sign.v1';
+export const FUTURE_PROGRESSIVE_FINITE_SIGN_READING_PROFILE = 'ptgae.future-progressive-finite-svo-sign.v1';
 export const FUTURE_FINITE_SIGN_READING_PROFILE = 'ptgae.future-finite-svo-sign.v1';
 export const PRESENT_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.present-perfect-finite-svo-sign.v1';
 export const PAST_PERFECT_FINITE_SIGN_READING_PROFILE = 'ptgae.past-perfect-finite-svo-sign.v1';
@@ -55,6 +57,14 @@ export function projectPtgaePastPerfectFiniteSignReading(source) {
 
 export function projectPtgaeProgressiveFiniteSignReading(source) {
   return projectSimpleClause(source, compilePtgaeProgressiveFiniteSvo, PROGRESSIVE_FINITE_SIGN_READING_PROFILE);
+}
+
+export function projectPtgaeFuturePerfectFiniteSignReading(source) {
+  return projectSimpleClause(source, compilePtgaeFuturePerfectFiniteSvo, FUTURE_PERFECT_FINITE_SIGN_READING_PROFILE);
+}
+
+export function projectPtgaeFutureProgressiveFiniteSignReading(source) {
+  return projectSimpleClause(source, compilePtgaeFutureProgressiveFiniteSvo, FUTURE_PROGRESSIVE_FINITE_SIGN_READING_PROFILE);
 }
 
 function projectSimpleClause({ reading, binding, bindingSource }, compile, profile) {
@@ -140,6 +150,14 @@ export function settlePtgaePastPerfectFiniteSignReading(input) {
 
 export function settlePtgaeProgressiveFiniteSignReading(input) {
   return settle(input, projectPtgaeProgressiveFiniteSignReading);
+}
+
+export function settlePtgaeFuturePerfectFiniteSignReading(input) {
+  return settle(input, projectPtgaeFuturePerfectFiniteSignReading);
+}
+
+export function settlePtgaeFutureProgressiveFiniteSignReading(input) {
+  return settle(input, projectPtgaeFutureProgressiveFiniteSignReading);
 }
 
 /** Settle both occurrences against one authorized family of independent evidence. */

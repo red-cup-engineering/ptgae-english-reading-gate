@@ -15,12 +15,13 @@ function hasTag(word, tag) {
   return Array.isArray(word?.tags) && word.tags.includes(tag);
 }
 
-// The native grammar assigns progressive roles to the participle alone.
-export function svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary }, aspect) {
+// The native grammar omits progressive copula heads while retaining will.
+export function svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary, aspectAuxiliary }, aspect) {
+  const argumentHeads = [predicate, ...[auxiliary, aspectAuxiliary]
+    .filter(token => token && (aspect !== 'progressive' || token.text === 'will'))];
   return [
-    ['nsubj', predicate, subject], ['dobj', predicate, object], ['det', object, objectDeterminer],
-    ...(subjectDeterminer ? [['det', subject, subjectDeterminer]] : []),
-    ...(auxiliary && aspect !== 'progressive' ? [['nsubj', auxiliary, subject], ['dobj', auxiliary, object]] : []),
+    ...argumentHeads.flatMap(head => [['nsubj', head, subject], ['dobj', head, object]]),
+    ['det', object, objectDeterminer], ...(subjectDeterminer ? [['det', subject, subjectDeterminer]] : []),
   ];
 }
 
@@ -58,6 +59,10 @@ const finiteProductions = {
     message: 'Use a subject, one finite verb or does/did not plus a base verb, then the definite object' },
   future: { prefixLengths: [1, 2], auxiliaries: ['will'],
     message: 'Use a subject, will with optional not, a base verb, then the definite object' },
+  futurePerfect: { prefixLengths: [2, 3], auxiliaries: ['will'], aspect: 'perfect', aspectAuxiliary: ['have', 'aux'],
+    message: 'Use a subject, will with optional not, have and a past participle, then the definite object' },
+  futureProgressive: { prefixLengths: [2, 3], auxiliaries: ['will'], aspect: 'progressive', aspectAuxiliary: ['be', 'cop'],
+    message: 'Use a subject, will with optional not, be and a present participle, then the definite object' },
   presentPerfect: { prefixLengths: [1, 2], auxiliaries: ['has'],
     message: 'Use a subject, has with optional not, a past participle, then the definite object' },
   pastPerfect: { prefixLengths: [1, 2], auxiliaries: ['had'],
@@ -107,9 +112,13 @@ export function checkSourceBoundSvo(input, { finite = false, construction = 'sim
   if (finite && (words.length < subjectIndex + 4 || !production.prefixLengths.includes(prefix.length))) {
     return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', production.message);
   }
-  const [auxiliary = null, negator = null] = prefix;
+  const [auxiliary = null, ...following] = prefix;
+  const aspectAuxiliary = production.aspectAuxiliary ? following.pop() : null;
+  const [negator = null] = following;
   if (auxiliary && (!production.auxiliaries.includes(auxiliary.text) || !hasTag(auxiliary, production.auxiliaryTag ?? 'aux')
-    || (negator && (negator.text !== 'not' || !hasTag(negator, 'neg'))))) {
+    || (negator && (negator.text !== 'not' || !hasTag(negator, 'neg')))
+    || (production.aspectAuxiliary && (aspectAuxiliary?.text !== production.aspectAuxiliary[0]
+      || !hasTag(aspectAuxiliary, production.aspectAuxiliary[1]))))) {
     return fail('unsupported', 'PROFILE_FINITE_PRODUCTION', production.message);
   }
   if (!(hasTag(subject, 'noun') && hasTag(predicate, 'verb') && hasTag(objectDeterminer, 'det')
@@ -133,9 +142,11 @@ export function checkSourceBoundSvo(input, { finite = false, construction = 'sim
   if (['instrument', 'recipient', 'location'].some(key => bindings[key] != null)) {
     return fail('unsupported', 'PROFILE_ADJUNCT', 'This PTGAE edition allows no instrument, recipient or location complements');
   }
-  if (!matchesSvoArcs(grammarRelations, svoArcs({ subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary }, production.aspect))) {
+  const clause = { words, subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary, negator, sourceSpan,
+    ...(aspectAuxiliary ? { aspectAuxiliary } : {}) };
+  if (!matchesSvoArcs(grammarRelations, svoArcs(clause, production.aspect))) {
     return fail('unsupported', 'PROFILE_ARCS',
       'Decided, positive-only English nsubj, dobj and det observations must match the production exactly');
   }
-  return { received, clause: { words, subject, predicate, object, subjectDeterminer, objectDeterminer, auxiliary, negator, sourceSpan } };
+  return { received, clause };
 }
